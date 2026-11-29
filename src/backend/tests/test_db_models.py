@@ -88,7 +88,8 @@ def test_alembic_single_head_for_v3_room_window() -> None:
     config.set_main_option("script_location", str(backend_dir / "alembic"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["scrum138window"]
+    assert script.get_heads() == ["uc05soloshare"]
+    assert script.get_revision("uc05soloshare").down_revision == "scrum138window"
     assert script.get_revision("scrum138window").down_revision == "uc05creatorvote"
     assert script.get_revision("uc05creatorvote").down_revision == "uc05delivery"
     assert script.get_revision("uc05delivery").down_revision == "uc01uc05merge"

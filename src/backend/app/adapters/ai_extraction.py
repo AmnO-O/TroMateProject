@@ -64,8 +64,7 @@ class AIExtractionAdapter:
 
     async def _extract_with_gemini(self, text: str) -> RawExtractionResult | None:
         url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model}:generateContent"
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         )
         headers = {"x-goog-api-key": self.api_key}
         body: dict[str, Any] = {

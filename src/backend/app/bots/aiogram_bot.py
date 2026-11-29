@@ -242,7 +242,7 @@ class AiogramEngine(BotEngine):
             card = replace(card, rejection=card.rejection[:1200] + "… Xem đủ lý do trong Mini App.")
         text = render_confirmation_card_html(card)
         if review.last_change:
-            text += "\n" + escape(review.last_change)
+            text += "\n<b>" + escape(review.last_change) + "</b>"
         if review.status == "DISPUTED" or expense.card_revision != review.content_revision:
             text += "\n" + " ".join(
                 f'<a href="tg://user?id={uid}">{escape(name)}</a>' for uid, name in review.mentions
