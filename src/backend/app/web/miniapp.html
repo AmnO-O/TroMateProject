@@ -653,7 +653,8 @@
           el("expense-changes").textContent = view.last_change;
           const decisions = {AGREE:"Đã đồng ý", REJECT:"Đã từ chối"};
           lines.push("Cách chia: " + ({EQUAL:"Chia đều", CUSTOM_RATIO:"Theo tỉ lệ", CUSTOM_AMOUNT:"Theo số tiền"})[view.split_type]);
-          lines.push(view.payer_name + ": " + (decisions[view.payer_decision] || "Chờ duyệt"));
+          if (!(view.payer_id in view.shares))
+            lines.push(view.payer_name + ": " + (decisions[view.payer_decision] || "Chờ duyệt"));
           for (const split of view.splits)
             lines.push(split.display_name + ": " + (decisions[split.decision] || "Chờ duyệt"));
           if (view.status === "DISPUTED" && !view.can_edit)
@@ -692,6 +693,7 @@
                 } else {
                   actions.replaceChildren();
                   showForm(key);
+                  if (key === "agree") el("expense-form").requestSubmit();
                 }
               };
               actions.append(button);

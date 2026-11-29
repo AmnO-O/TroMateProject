@@ -3,7 +3,7 @@
 from alembic import op
 
 revision = "uc05soloshare"
-down_revision = "uc05creatorvote"
+down_revision = "scrum138window"
 branch_labels = None
 depends_on = None
 

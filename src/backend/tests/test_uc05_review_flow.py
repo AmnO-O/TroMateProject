@@ -58,12 +58,7 @@ def test_confirmation_card_rendering_for_uc05_states() -> None:
     html_auto = render_confirmation_card_html(pending_auto)
     assert "Chờ xác nhận" in html_auto
     assert "Hạn xác nhận:" in html_auto
-    assert _button_labels(pending_auto) == [
-        "✓ Đồng ý",
-        "✕ Từ chối",
-        "✎ Chỉnh sửa",
-        "Hủy khoản chi",
-    ]
+    assert _button_labels(pending_auto) == ["Xem khoản chi"]
 
     pending_manual = _make_card(status="PENDING", review_deadline=None)
     html_manual = render_confirmation_card_html(pending_manual)
@@ -74,7 +69,7 @@ def test_confirmation_card_rendering_for_uc05_states() -> None:
     html_disputed = render_confirmation_card_html(disputed)
     assert "Đã từ chối" in html_disputed
     assert "Lý do từ chối: Minh: Sai số tiền" in html_disputed
-    assert _button_labels(disputed) == ["Thêm lý do", "✎ Chỉnh sửa", "Hủy khoản chi"]
+    assert _button_labels(disputed) == ["Xem khoản chi"]
 
     confirmed = _make_card(
         status="CONFIRMED",

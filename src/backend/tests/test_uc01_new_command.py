@@ -736,7 +736,6 @@ async def test_on_review_callback(scenario):
     expense_id = uuid.uuid4()
     review = SimpleNamespace(expense_id=expense_id, version=2)
     engine = Mock(spec=AiogramEngine)
-    engine._expense_url.return_value = "https://t.me/test?startapp=expense_test"
     engine._expense_service = AsyncMock()
     service_review = engine._expense_service.review
     service_review.return_value = review
@@ -768,7 +767,7 @@ async def test_on_review_callback(scenario):
         service_review.assert_any_await(action=action, **args)
         if scenario == "stale":
             callback.answer.assert_awaited_once_with("Stale", show_alert=True)
-            message.answer.assert_awaited_once()
+            message.answer.assert_not_awaited()
         elif scenario == "forbidden":
             callback.answer.assert_awaited_once_with("Forbidden", show_alert=True)
         else:
