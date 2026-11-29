@@ -34,9 +34,7 @@ def base_fields(now: int | None = None, **overrides: str) -> dict[str, str]:
 
 
 def sign_fields(fields: dict[str, str], bot_token: str = TEST_BOT_TOKEN) -> str:
-    data_check_string = "\n".join(
-        f"{key}={value}" for key, value in sorted(fields.items())
-    )
+    data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
     secret_key = hmac.new(
         b"WebAppData",
         bot_token.encode("utf-8"),

@@ -65,9 +65,7 @@ def build_init_data(
     if signature is not None:
         fields["signature"] = signature
 
-    data_check_string = "\n".join(
-        f"{key}={value}" for key, value in sorted(fields.items())
-    )
+    data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
     secret_key = hmac.new(
         b"WebAppData",
         bot_token.encode("utf-8"),

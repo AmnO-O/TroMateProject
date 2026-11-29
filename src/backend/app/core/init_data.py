@@ -105,9 +105,7 @@ def validate_init_data(
             status_code=401,
         )
 
-    data_check_string = "\n".join(
-        f"{key}={value}" for key, value in sorted(fields.items())
-    )
+    data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
     secret_key = hmac.new(
         b"WebAppData",
         bot_token.encode("utf-8"),

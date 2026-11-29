@@ -37,10 +37,7 @@ class PTBEngine(BotEngine):
         self.settings = settings
         self._balance_service = balance_service or BalanceService()
         self.application = (
-            Application.builder()
-            .token(settings.telegram_bot_token)
-            .updater(None)
-            .build()
+            Application.builder().token(settings.telegram_bot_token).updater(None).build()
         )
         self.application.add_handler(CommandHandler("start", self._on_start))
         self.application.add_handler(CommandHandler("balance", self._on_balance))

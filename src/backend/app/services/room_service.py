@@ -114,8 +114,7 @@ class RoomService:
                 Room(telegram_chat_id=telegram_chat_id, name=chat_title[:128], members=[])
             )
             await uow.rooms.add_categories(
-                Category(room_id=room.id, name=name, is_default=True)
-                for name in DEFAULT_CATEGORIES
+                Category(room_id=room.id, name=name, is_default=True) for name in DEFAULT_CATEGORIES
             )
 
         member = await uow.rooms.get_member_by_user(room.id, user.id)

@@ -391,17 +391,19 @@ New revision files are formatted with ruff automatically.
 ```python
 from app.db.unit_of_work import UnitOfWork
 
-async with UnitOfWork() as uow:                      # one AsyncSession
+async with UnitOfWork() as uow:  # one AsyncSession
     expense = await uow.expenses.get(expense_id, for_update=True)
     ok = await uow.expenses.update_if_version(
-        expense.id, client_version,                  # optimistic lock
+        expense.id,
+        client_version,  # optimistic lock
         expected_statuses=[ExpenseStatus.PENDING],
-        status=ExpenseStatus.CONFIRMED, confirmed_at=now,
+        status=ExpenseStatus.CONFIRMED,
+        confirmed_at=now,
     )
     if not ok:
         raise ConflictError("Expense was changed by someone else")
     await uow.ledger.append_many(entries)
-    await uow.commit()                               # status + ledger in one transaction
+    await uow.commit()  # status + ledger in one transaction
 # leaving the block without commit() discards the work
 ```
 
