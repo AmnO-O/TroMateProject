@@ -16,6 +16,103 @@ Practical assignments for **Elements of Software Engineering** (24A01) — Advan
 - **GitHub Repository:** [AmnO-O/TroMateProject](https://github.com/AmnO-O/TroMateProject)
 - **Jira Board:** [APCS CS300 Jira](https://apcs24-cs300.atlassian.net/jira)
 - **User Survey Form:** [Google Forms Survey](https://docs.google.com/forms/d/e/1FAIpQLScM5yP4aliMYLqN7aDY88b7SqNZ4aVUaF5TYSiHEhPrL0CenA/viewform)
+- **Quickstart Guide:** [Setup & Getting Started](#quickstart)
+
+---
+
+## Quickstart
+
+### Step 1: Install Prerequisites
+- **Python 3.12+** & **[`uv`](https://docs.astral.sh/uv/)**: Fast package manager (`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"` on Windows or `curl -LsSf https://astral.sh/uv/install.sh | sh` on macOS/Linux).
+- **PostgreSQL**: PostgreSQL 16 database (a free serverless instance on [Neon.tech](https://neon.tech) or a local PostgreSQL instance).
+- **Cloudflare Tunnel (`cloudflared`)**: HTTPS reverse tunnel (`winget install --id Cloudflare.cloudflared` on Windows or `brew install cloudflared` on macOS).
+- **Telegram Account**: To create and test the bot.
+
+---
+
+### Step 2: Clone & Sync Dependencies
+```bash
+git clone https://github.com/AmnO-O/TroMateProject.git
+cd TroMateProject/src/backend
+uv sync --all-extras
+```
+
+---
+
+### Step 3: Start HTTPS Tunnel (cloudflared)
+In a new terminal window (Terminal 1), start a public HTTPS tunnel forwarding to port 8000:
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+> Keep this terminal running. Copy the printed HTTPS URL (e.g., `https://xxxx.trycloudflare.com`) without a trailing slash.
+
+---
+
+### Step 4: Create Telegram Bot (@BotFather)
+1. Open Telegram, message [@BotFather](https://t.me/BotFather), and send `/newbot`.
+2. Set a bot name and username ending in `bot`. Copy the HTTP API **Bot Token**.
+3. **Disable Group Privacy** (essential to receive group messages without mentions):
+   - In `@BotFather`, run `/mybots` → select your bot → **Bot Settings** → **Group Privacy** → **Turn off**.
+4. *(Optional)* Set Menu Button for Mini App:
+   - **Bot Settings** → **Menu Button** → **Configure menu button** → enter `https://<PUBLIC_BASE_URL>/miniapp` and title `TroMate`.
+5. Add your bot to your roommate Telegram group (give Admin rights for pin/inline features).
+
+---
+
+### Step 5: Initialize Database
+Create a PostgreSQL database (e.g. create a free project on [Neon.tech](https://neon.tech) or a local PostgreSQL instance) and copy its connection string (`DATABASE_URL`).
+
+---
+
+### Step 6: Configure Environment (`.env`) & Run Migrations
+In your main terminal (Terminal 2, inside `src/backend`), create `.env` from `.env.example`:
+```bash
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+```
+Fill in the collected credentials:
+- `DATABASE_URL`: Connection string from Step 5 (Neon: `postgresql://<user>:<password>@<endpoint>.neon.tech/neondb?sslmode=require` or local: `postgresql://postgres:password@localhost:5432/tromate`).
+- `TELEGRAM_BOT_TOKEN`: Bot token from @BotFather in Step 4.
+- `TELEGRAM_WEBHOOK_SECRET`: Random secret string (16–256 characters of `[A-Za-z0-9_-]`, e.g. `tromatesecret123456`).
+- `PUBLIC_BASE_URL`: Public HTTPS tunnel URL from Step 3 without a trailing slash (e.g. `https://your-domain.trycloudflare.com`).
+- `BOT_LIBRARY`: Keep default `aiogram` (required for `/new` and UC01/UC05 flows).
+- `AUTO_SET_WEBHOOK`: Set `true` to auto-register the webhook with Telegram on startup.
+- `GEMINI_API_KEY` *(optional)*: Google AI Studio API key for `gemini-3.5-flash-lite`. If blank, falls back to the built-in regex VND parser.
+
+Apply database schema migrations:
+```bash
+uv run alembic upgrade head
+```
+
+---
+
+### Step 7: Run Application
+In `src/backend` (Terminal 2):
+```bash
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+> The application automatically registers the webhook with Telegram. Check webhook status anytime:
+> `uv run python scripts/manage_webhook.py info`
+
+---
+
+### Usage & Testing
+
+#### How to Use in Telegram
+1. **/start** or **/help**: Test bot connectivity and view the help menu.
+2. **/new [text]** (in roommate group): Log a shared expense with Vietnamese natural language:
+   - Equal split: `/new Đi chợ 150k chia đều cả phòng`
+   - Specific members: `/new Mua bình nước 60k chia tao với Nam`
+   - Utilities/Rent: `/new Tiền điện tháng 11 hết 650k`
+   - Tap `[✓ Chia sẻ]` to broadcast the draft card to the room.
+3. **Confirm / Reject (UC05)**: Roommates tap `[✓ Đồng ý]` or `[✕ Từ chối]` with a reason. Expenses auto-commit after the review window expires.
+4. **/balance** (in group): View live debt balances and simplified debt settlement transfers. Tap `🔄 Làm mới` to update.
+5. **/app**: Open the embedded Mini App to inspect room transactions and VietQR payment codes.
+
+#### Run Automated Tests
+```bash
+uv run --extra all pytest -v
+uv run ruff check .
+```
 
 ---
 
