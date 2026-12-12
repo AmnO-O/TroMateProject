@@ -18,7 +18,7 @@
         --bg-subtle: #f4f0e9;
         --border-default: #ece5da;
         --text-ink: #1e2b2a;
-        --text-muted: #6e716d;
+        --text-muted: #61645f;
         --text-on-primary: #ffffff;
         --icon-bg: #f1ece4;
         --brand-teal: #1f6f68;
@@ -33,6 +33,9 @@
         --status-green-border: #cde5d4;
         --status-red: #b3261e;
         --status-red-soft: #fbe4e1;
+        /* Darker text tints so status text reaches WCAG AA on its soft background. */
+        --status-orange-text: #a8481a;
+        --status-green-text: #276b45;
       }
 
       * {
@@ -47,6 +50,7 @@
         font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         font-size: 15px;
         line-height: 1.45;
+        text-wrap: pretty;
         -webkit-font-smoothing: antialiased;
       }
 
@@ -86,10 +90,10 @@
 
       h1 {
         margin: 0;
-        font-size: 21px;
-        line-height: 1.3;
+        font-size: 26px;
+        line-height: 34px;
         font-weight: 700;
-        letter-spacing: -0.02em;
+        letter-spacing: -0.03em;
       }
 
       .subtitle {
@@ -147,7 +151,7 @@
       }
 
       .status.ok {
-        color: var(--status-green);
+        color: var(--status-green-text);
         background: var(--status-green-soft);
         border-color: var(--status-green-border);
       }
@@ -168,38 +172,53 @@
 
       .tabs {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
-        padding: 4px;
+        padding: 6px;
         margin-bottom: 16px;
-        background: var(--bg-subtle);
+        background: var(--bg-surface);
         border: 1px solid var(--border-default);
-        border-radius: 14px;
+        border-radius: 16px;
       }
 
       .tab-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
         border: 0;
         background: transparent;
         color: var(--text-muted);
+        min-height: 44px;
         padding: 10px 12px;
-        border-radius: 10px;
+        border-radius: 12px;
         font: inherit;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
+        padding-inline: 8px;
         cursor: pointer;
         transition: background 0.15s ease, color 0.15s ease;
       }
 
+      .tab-btn svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
       .tab-btn.active {
-        background: var(--bg-surface);
+        background: var(--brand-teal-soft);
         color: var(--brand-teal);
-        box-shadow: 0 1px 3px rgba(30, 43, 42, 0.08);
       }
 
       .card {
         background: var(--bg-surface);
         border: 1px solid var(--border-default);
-        border-radius: 16px;
+        border-radius: 20px;
         padding: 16px;
         margin-bottom: 14px;
       }
@@ -214,8 +233,8 @@
 
       .card h2 {
         margin: 0;
-        font-size: 17px;
-        line-height: 1.35;
+        font-size: 19px;
+        line-height: 26px;
         font-weight: 700;
       }
 
@@ -232,34 +251,34 @@
       .hero-card {
         background: var(--bg-surface);
         border: 1px solid var(--border-default);
-        border-radius: 18px;
+        border-radius: 22px;
         padding: 18px;
         margin-bottom: 14px;
       }
 
       .overline {
-        font-size: 11.5px;
+        font-size: 12px;
         font-weight: 700;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
         color: var(--text-muted);
         margin-bottom: 6px;
       }
 
       .hero-amount {
-        font-size: 32px;
-        line-height: 1.25;
+        font-size: 36px;
+        line-height: 1.2;
         font-weight: 800;
         letter-spacing: -0.02em;
         margin: 2px 0 8px;
       }
 
       .hero-amount.receive {
-        color: var(--status-green);
+        color: var(--status-green-text);
       }
 
       .hero-amount.owe {
-        color: var(--status-orange);
+        color: var(--status-orange-text);
       }
 
       .hero-amount.settled {
@@ -269,15 +288,16 @@
       .stats-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
+        gap: 6px;
         margin-bottom: 14px;
       }
 
       .stat-box {
         background: var(--bg-surface);
         border: 1px solid var(--border-default);
-        border-radius: 14px;
-        padding: 12px;
+        border-radius: 18px;
+        padding: 12px 10px;
+        min-width: 0;
       }
 
       .stat-label {
@@ -287,19 +307,28 @@
       }
 
       .stat-value {
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 700;
+        letter-spacing: -0.02em;
         color: var(--text-ink);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
+      .stat-value.positive {
+        color: var(--status-green-text);
+      }
+
+      .stat-value.negative {
+        color: var(--status-orange-text);
+      }
+
       .chip {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 3px 9px;
+        padding: 4px 10px;
         border-radius: 999px;
         font-size: 12px;
         font-weight: 600;
@@ -308,12 +337,12 @@
 
       .chip.green {
         background: var(--status-green-soft);
-        color: var(--status-green);
+        color: var(--status-green-text);
       }
 
       .chip.orange {
         background: var(--status-orange-soft);
-        color: var(--status-orange);
+        color: var(--status-orange-text);
       }
 
       .chip.amber {
@@ -396,11 +425,11 @@
       }
 
       .amount-val.positive {
-        color: var(--status-green);
+        color: var(--status-green-text);
       }
 
       .amount-val.negative {
-        color: var(--status-orange);
+        color: var(--status-orange-text);
       }
 
       .transfer-row {
@@ -420,10 +449,11 @@
 
       .btn-primary {
         border: 0;
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--brand-teal);
         color: var(--text-on-primary);
-        padding: 9px 14px;
+        min-height: 44px;
+        padding: 12px 18px;
         font: inherit;
         font-size: 13px;
         font-weight: 700;
@@ -436,10 +466,11 @@
 
       .btn-secondary {
         border: 0;
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--brand-teal-soft);
         color: var(--brand-teal);
-        padding: 8px 12px;
+        min-height: 44px;
+        padding: 11px 16px;
         font: inherit;
         font-size: 13px;
         font-weight: 700;
@@ -612,6 +643,152 @@
         text-align: right;
       }
 
+      .card-caption {
+        margin: 10px 0 0;
+        font-size: 12.5px;
+        line-height: 1.4;
+        color: var(--text-muted);
+      }
+
+      .notice-text {
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--status-amber-soft);
+        color: var(--status-amber);
+        font-size: 12.5px;
+        line-height: 1.4;
+        font-weight: 600;
+      }
+
+      .empty-text {
+        margin: 0;
+        padding: 14px 0;
+        color: var(--text-muted);
+        font-size: 13.5px;
+        line-height: 1.45;
+      }
+
+      /* Period card (PA4 dashboard, Figma "User Flows" node 2064:1661) */
+      .hero-card.period {
+        background: var(--brand-teal-soft);
+        border-color: #cfe3df;
+      }
+
+      .period-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .period-head .overline {
+        color: var(--brand-teal);
+        margin-bottom: 0;
+      }
+
+      .split-bar {
+        display: flex;
+        height: 8px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.75);
+        margin: 14px 0 8px;
+      }
+
+      .split-bar > div {
+        height: 100%;
+      }
+
+      #split-mine {
+        background: var(--brand-teal);
+      }
+
+      #split-others {
+        background: #d98b4a;
+      }
+
+      .split-legend {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12.5px;
+        color: var(--text-ink);
+      }
+
+      .period-stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid #cfe3df;
+      }
+
+      .period-stats span {
+        display: block;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .period-stats b {
+        font-size: 15px;
+      }
+
+      .quick-filter {
+        margin-bottom: 14px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 2px;
+      }
+
+      .recent-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 6px;
+        border-bottom: 1px solid var(--border-default);
+        border-radius: 10px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+      }
+
+      .recent-row:hover {
+        background: var(--bg-subtle);
+      }
+
+      .recent-row:last-child {
+        border-bottom: 0;
+        padding-bottom: 2px;
+      }
+
+      .recent-row .row-right {
+        display: grid;
+        justify-items: end;
+        gap: 6px;
+      }
+
+      .link-btn {
+        border: 0;
+        background: none;
+        color: var(--brand-teal);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        padding: 4px;
+        cursor: pointer;
+      }
+
+      .full-width {
+        width: 100%;
+        min-height: 48px;
+        font-size: 14px;
+      }
+
+      .center {
+        text-align: center;
+      }
+
       details {
         margin-top: 14px;
         padding: 10px 12px;
@@ -711,8 +888,18 @@
       </section>
 
       <nav id="main-tabs" class="tabs" hidden aria-label="Điều hướng sổ chi tiêu">
-        <button type="button" class="tab-btn active" data-tab="overview">Tổng quan</button>
-        <button type="button" class="tab-btn" data-tab="history">Lịch sử chi tiêu</button>
+        <button type="button" class="tab-btn active" data-tab="overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /></svg>
+          Phòng
+        </button>
+        <button type="button" class="tab-btn" data-tab="balance">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18" /><path d="M16 15h2" /></svg>
+          Số dư
+        </button>
+        <button type="button" class="tab-btn" data-tab="history">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M12 8v4l3 2" /></svg>
+          Lịch sử
+        </button>
       </nav>
 
       <div id="tab-overview" hidden>
@@ -723,6 +910,45 @@
           </p>
         </section>
 
+        <section id="period-card" class="hero-card period" hidden>
+          <div class="period-head">
+            <span id="period-label" class="overline">Chi tiêu chung</span>
+            <span id="period-chip" class="chip neutral">Đang diễn ra</span>
+          </div>
+          <div id="period-total" class="hero-amount settled">0đ</div>
+          <div class="split-bar" role="img" aria-label="Tỉ lệ phần chi của bạn trong tổng chi phòng">
+            <div id="split-mine"></div>
+            <div id="split-others"></div>
+          </div>
+          <div class="split-legend">
+            <span>Phần bạn <b id="period-my-share">0đ</b></span>
+            <span>Cả phòng <b id="period-room-share">0đ</b></span>
+          </div>
+          <div class="period-stats">
+            <div><span>Trung bình / người</span><b id="period-average">0đ</b></div>
+            <div><span>Khoản đã xác nhận</span><b id="period-count">0</b></div>
+          </div>
+        </section>
+
+        <div id="category-chips" class="pill-row quick-filter" hidden></div>
+
+        <section id="recent-card" class="card" hidden>
+          <div class="card-header">
+            <h2>Hóa đơn gần đây</h2>
+            <button id="see-all" class="link-btn" type="button">Xem chi tiết</button>
+          </div>
+          <ul id="recent-expenses" class="list"></ul>
+        </section>
+
+        <button id="new-expense-btn" class="btn-secondary full-width" type="button" hidden>
+          ＋ Ghi chi tiêu mới
+        </button>
+        <p id="new-expense-hint" class="card-caption center" hidden>
+          TroMate ghi khoản chi từ tin nhắn <code>/new</code> trong nhóm chat.
+        </p>
+      </div>
+
+      <div id="tab-balance" hidden>
         <section id="hero-card" class="hero-card" hidden>
           <div class="overline">Số dư ròng của bạn</div>
           <div id="hero-amount" class="hero-amount settled">0đ</div>
@@ -731,16 +957,16 @@
 
         <section id="stats-grid" class="stats-grid" hidden>
           <div class="stat-box">
-            <div class="stat-label">Đã xác nhận</div>
+            <div class="stat-label">Tổng chi</div>
             <div id="stat-confirmed" class="stat-value">0đ</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Chờ duyệt</div>
-            <div id="stat-pending" class="stat-value">0 khoản</div>
+            <div class="stat-label">Cần thu về</div>
+            <div id="stat-receive" class="stat-value positive">0đ</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Phần của bạn</div>
-            <div id="stat-my-total" class="stat-value">0đ</div>
+            <div class="stat-label">Bạn cần trả</div>
+            <div id="stat-pay" class="stat-value negative">0đ</div>
           </div>
         </section>
 
@@ -757,14 +983,9 @@
             <span class="chip neutral">Tối ưu nợ</span>
           </div>
           <div id="transfers"></div>
-        </section>
-
-        <section id="category-card" class="card" hidden>
-          <div class="card-header">
-            <h2>Chi tiêu theo danh mục</h2>
-            <span class="chip green">Đã xác nhận</span>
-          </div>
-          <div id="categories"></div>
+          <p class="card-caption">
+            Chuyển khoản bằng VietQR trong nhóm chat. TroMate chỉ xoá nợ khi người nhận xác nhận đã nhận tiền.
+          </p>
         </section>
       </div>
 
@@ -800,6 +1021,14 @@
 
           <ul id="expenses" class="list"></ul>
         </section>
+
+        <section id="category-card" class="card" hidden>
+          <div class="card-header">
+            <h2>Chi tiêu theo danh mục</h2>
+            <span class="chip green">Đã xác nhận</span>
+          </div>
+          <div id="categories"></div>
+        </section>
       </div>
 
       <details>
@@ -814,16 +1043,16 @@
       <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-head">
           <div>
-            <h2 id="modal-title" style="margin: 0; font-size: 18px">Chi tiết khoản chi</h2>
+            <h2 id="modal-title" style="margin: 0; font-size: 19px; line-height: 26px">Chi tiết khoản chi</h2>
             <p id="modal-subtitle" class="subtitle" style="margin-top: 4px"></p>
           </div>
           <button id="modal-close" class="icon-btn" type="button">Đóng</button>
         </div>
         <div id="modal-details" class="detail-grid"></div>
-        <p style="margin: 0 0 12px; font-size: 12.5px; color: var(--text-muted)">
-          ℹ️ Chế độ chỉ xem: mở chi tiết không làm thay đổi trạng thái duyệt hay số dư nợ.
+        <p id="modal-notice" class="notice-text" hidden></p>
+        <p style="margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-muted)">
+          Chế độ chỉ xem: mở chi tiết không làm thay đổi trạng thái duyệt hay số dư nợ.
         </p>
-        <div id="modal-actions" style="display: flex; gap: 8px; justify-content: flex-end"></div>
       </div>
     </div>
 
@@ -890,8 +1119,15 @@
       const errorMessageEl = document.getElementById("error-message");
       const mainTabs = document.getElementById("main-tabs");
       const tabOverview = document.getElementById("tab-overview");
+      const tabBalance = document.getElementById("tab-balance");
       const tabHistory = document.getElementById("tab-history");
       const emptyRoomCard = document.getElementById("empty-room-card");
+      const periodCard = document.getElementById("period-card");
+      const recentCard = document.getElementById("recent-card");
+      const recentEl = document.getElementById("recent-expenses");
+      const chipsEl = document.getElementById("category-chips");
+      const newExpenseBtn = document.getElementById("new-expense-btn");
+      const newExpenseHint = document.getElementById("new-expense-hint");
       const heroCard = document.getElementById("hero-card");
       const heroAmountEl = document.getElementById("hero-amount");
       const heroChipWrap = document.getElementById("hero-chip-wrap");
@@ -912,6 +1148,8 @@
         activeTab: "overview",
         session: null,
         balance: null,
+        botUsername: "",
+        quickCategory: "ALL",
         expenses: [],
         filters: {
           search: "",
@@ -936,11 +1174,38 @@
         return `${sign}${Math.abs(amount).toLocaleString("vi-VN")}đ`;
       }
 
+      function pad2(value) {
+        return String(value).padStart(2, "0");
+      }
+
+      function formatDate(value) {
+        const date = new Date(value);
+        return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`;
+      }
+
+      function formatDateTime(value) {
+        const date = new Date(value);
+        return `${pad2(date.getHours())}:${pad2(date.getMinutes())} · ${formatDate(value)}`;
+      }
+
+      function formatCompact(amount) {
+        if (amount >= 1_000_000) {
+          return `${(amount / 1_000_000).toFixed(1).replace(".", ",").replace(",0", "")}M`;
+        }
+        return `${Math.round(amount / 1_000)}k`;
+      }
+
       function makeChip(text, chipClass) {
         const span = document.createElement("span");
         span.className = `chip ${chipClass || "neutral"}`;
         span.textContent = text;
         return span;
+      }
+
+      function setStat(id, text) {
+        const el = document.getElementById(id);
+        el.textContent = text;
+        el.title = text;
       }
 
       function switchTab(tabName) {
@@ -949,6 +1214,7 @@
           btn.classList.toggle("active", btn.dataset.tab === tabName);
         }
         tabOverview.hidden = tabName !== "overview";
+        tabBalance.hidden = tabName !== "balance";
         tabHistory.hidden = tabName !== "history";
       }
 
@@ -956,17 +1222,59 @@
         const user = session?.user;
         const fullName = user ? [user.first_name, user.last_name].filter(Boolean).join(" ") : "Thành viên";
         document.getElementById("room-heading").textContent = balance?.room ? balance.room.name : "TroMate";
-        document.getElementById("user-subtitle").textContent = fullName ? `Xin chào, ${fullName}` : "Sổ chi tiêu phòng trọ";
+        document.getElementById("user-subtitle").textContent = fullName
+          ? `${fullName} · ${formatDate(new Date())}`
+          : "Sổ chi tiêu phòng trọ";
         if (session?.chat_type) {
           contextPill.textContent = session.chat_type === "private" ? "Chat riêng" : "Nhóm phòng";
           contextPill.hidden = false;
         }
       }
 
-      function renderOverview(balancePayload, expenses) {
+      function renderPeriod(balancePayload, expenses) {
+        if (!balancePayload.room) return;
+        const now = new Date();
+        const confirmed = expenses.filter((e) => e.status === "CONFIRMED");
+        const inPeriod = confirmed.filter((e) => {
+          const date = new Date(e.created_at);
+          return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
+        });
+        const total = inPeriod.reduce((sum, e) => sum + e.total_amount, 0);
+        const myShare = inPeriod.reduce((sum, e) => sum + (e.my_share || 0), 0);
+        const memberCount = balancePayload.balances.length || 1;
+        const pendingCount = expenses.filter((e) => e.status === "PENDING").length;
+
+        document.getElementById("period-label").textContent =
+          `Chi tiêu chung kỳ ${pad2(now.getMonth() + 1)}/${now.getFullYear()}`;
+        document.getElementById("period-total").textContent = formatAmount(total, false);
+        document.getElementById("period-my-share").textContent = formatAmount(myShare, false);
+        document.getElementById("period-room-share").textContent = formatAmount(total, false);
+        document.getElementById("period-average").textContent = formatAmount(
+          Math.round(total / memberCount),
+          false
+        );
+        document.getElementById("period-count").textContent = `${inPeriod.length}`;
+
+        const minePct = total > 0 ? Math.round((myShare / total) * 100) : 0;
+        document.getElementById("split-mine").style.width = `${minePct}%`;
+        document.getElementById("split-others").style.width = `${100 - minePct}%`;
+
+        const chip = document.getElementById("period-chip");
+        if (total === 0) {
+          chip.textContent = "Chưa có khoản chi";
+          chip.className = "chip neutral";
+        } else if (pendingCount > 0) {
+          chip.textContent = `${pendingCount} khoản chờ duyệt`;
+          chip.className = "chip amber";
+        } else {
+          chip.textContent = "Đang diễn ra";
+          chip.className = "chip neutral";
+        }
+      }
+
+      function renderBalance(balancePayload, expenses) {
         balancesEl.replaceChildren();
         transfersEl.replaceChildren();
-        categoriesEl.replaceChildren();
 
         if (!balancePayload.room) {
           emptyRoomCard.hidden = false;
@@ -974,7 +1282,6 @@
           statsGrid.hidden = true;
           balanceCard.hidden = true;
           transfersBlock.hidden = true;
-          categoryCard.hidden = true;
           return;
         }
 
@@ -999,17 +1306,27 @@
           heroChipWrap.appendChild(makeChip("✓ Đã cân bằng", "green"));
         }
 
-        // Summary stats
+        // Summary stats: room spend plus the viewer's own side of the suggested transfers.
+        // The API returns no VietQR or review URL, so the cards show amounts only.
         const confirmed = expenses.filter((e) => e.status === "CONFIRMED");
         const pendingCount = expenses.filter((e) => e.status === "PENDING").length;
         const confirmedTotal = confirmed.reduce((sum, e) => sum + e.total_amount, 0);
-        const myTotal = confirmed.reduce((sum, e) => sum + (e.my_share || 0), 0);
-        document.getElementById("stat-confirmed").textContent = formatAmount(confirmedTotal, false);
-        document.getElementById("stat-pending").textContent = `${pendingCount} khoản`;
-        document.getElementById("stat-my-total").textContent = formatAmount(myTotal, false);
+        const myMemberId = me ? me.member_id : null;
+        const toCollect = balancePayload.transfers
+          .filter((t) => t.to_member_id === myMemberId)
+          .reduce((sum, t) => sum + t.amount, 0);
+        const toPay = balancePayload.transfers
+          .filter((t) => t.from_member_id === myMemberId)
+          .reduce((sum, t) => sum + t.amount, 0);
+        setStat("stat-confirmed", formatAmount(confirmedTotal, false));
+        setStat("stat-receive", formatAmount(toCollect, false));
+        setStat("stat-pay", formatAmount(toPay, false));
+        if (pendingCount > 0) {
+          heroChipWrap.appendChild(makeChip(`${pendingCount} khoản chờ duyệt`, "amber"));
+        }
 
         // Balances list
-        balanceTitleEl.textContent = `Số dư phòng ${balancePayload.room.name}`;
+        balanceTitleEl.textContent = "Số dư thành viên";
         balancePayload.balances.forEach((b, idx) => {
           const li = document.createElement("li");
           const left = document.createElement("div");
@@ -1040,7 +1357,7 @@
           balancesEl.appendChild(li);
         });
 
-        // Transfers list with UC08/UC09-compatible hook or safe fallback
+        // Suggested transfers. The API returns no VietQR URL yet, so each row is read-only.
         transfersBlock.hidden = balancePayload.transfers.length === 0;
         for (const t of balancePayload.transfers) {
           const row = document.createElement("div");
@@ -1051,24 +1368,23 @@
           title.textContent = `${t.from_name} → ${t.to_name}`;
           const meta = document.createElement("div");
           meta.className = "row-meta";
-          meta.textContent = `Số tiền: ${formatAmount(t.amount, false)}`;
+          meta.textContent = t.from_member_id === myMemberId ? "Bạn chuyển" : `${t.from_name} chuyển`;
           info.append(title, meta);
 
-          row.appendChild(info);
-          if (t.vietqr_url && tg?.openTelegramLink) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "btn-primary";
-            btn.textContent = "Thanh toán";
-            btn.onclick = () => tg.openTelegramLink(t.vietqr_url);
-            row.appendChild(btn);
-          } else {
-            row.appendChild(makeChip("Chờ thanh toán", "orange"));
-          }
+          const amount = document.createElement("div");
+          amount.className = "amount-val";
+          amount.textContent = formatAmount(t.amount, false);
+
+          row.append(info, amount);
           transfersEl.appendChild(row);
         }
 
-        // Category breakdown (confirmed expenses)
+      }
+
+      function renderCategories(expenses) {
+        categoriesEl.replaceChildren();
+        const confirmed = expenses.filter((e) => e.status === "CONFIRMED");
+        const total = confirmed.reduce((sum, e) => sum + e.total_amount, 0);
         const byCategory = new Map();
         for (const e of confirmed) {
           byCategory.set(e.category_name, (byCategory.get(e.category_name) || 0) + e.total_amount);
@@ -1076,7 +1392,7 @@
         const sortedCats = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
         categoryCard.hidden = sortedCats.length === 0;
         for (const [catName, catAmount] of sortedCats) {
-          const pct = confirmedTotal > 0 ? Math.round((catAmount / confirmedTotal) * 100) : 0;
+          const pct = total > 0 ? Math.round((catAmount / total) * 100) : 0;
           const wrap = document.createElement("div");
           wrap.className = "cat-bar-wrap";
           const head = document.createElement("div");
@@ -1097,6 +1413,82 @@
         }
       }
 
+      function renderCategoryChips(expenses) {
+        chipsEl.replaceChildren();
+        const confirmed = expenses.filter((e) => e.status === "CONFIRMED");
+        const byCategory = new Map();
+        for (const e of confirmed) {
+          byCategory.set(e.category_name, (byCategory.get(e.category_name) || 0) + e.total_amount);
+        }
+        const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+        chipsEl.hidden = top.length === 0;
+        const options = [
+          ["ALL", "Tất cả"],
+          ...top.map(([name, amount]) => [name, `${name} (${formatCompact(amount)})`]),
+        ];
+        for (const [value, label] of options) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pill" + (state.quickCategory === value ? " active" : "");
+          btn.dataset.category = value;
+          btn.textContent = label;
+          chipsEl.appendChild(btn);
+        }
+      }
+
+      function renderRecent(expenses) {
+        recentEl.replaceChildren();
+        const visible = expenses
+          .filter((e) => state.quickCategory === "ALL" || e.category_name === state.quickCategory)
+          .slice(0, 4);
+        if (!visible.length) {
+          const li = document.createElement("li");
+          const note = document.createElement("p");
+          note.className = "empty-text";
+          note.textContent = "Chưa có khoản chi nào khớp danh mục này.";
+          li.appendChild(note);
+          recentEl.appendChild(li);
+          return;
+        }
+        visible.forEach((expense, index) => {
+          const meta = STATUS_META[expense.status] || {
+            label: expense.status,
+            icon: "•",
+            chipClass: "neutral",
+          };
+          const li = document.createElement("li");
+          li.className = "recent-row";
+          li.onclick = () => openDetailModal(expense);
+
+          const avatar = document.createElement("div");
+          avatar.className = "avatar";
+          avatar.style.background = AVATAR_COLORS[index % AVATAR_COLORS.length];
+          avatar.textContent = (expense.payer_name || "?").trim().charAt(0).toUpperCase();
+
+          const left = document.createElement("div");
+          left.className = "row-left";
+          const textWrap = document.createElement("div");
+          const title = document.createElement("div");
+          title.className = "row-title";
+          title.textContent = expense.description;
+          const sub = document.createElement("div");
+          sub.className = "row-meta";
+          sub.textContent = `${expense.category_name} · ${expense.payer_name} trả · ${formatDate(expense.created_at)}`;
+          textWrap.append(title, sub);
+          left.append(avatar, textWrap);
+
+          const right = document.createElement("div");
+          right.className = "row-right";
+          const amount = document.createElement("div");
+          amount.className = "amount-val";
+          amount.textContent = formatAmount(expense.total_amount, false);
+          right.append(amount, makeChip(`${meta.icon} ${meta.label}`, meta.chipClass));
+
+          li.append(left, right);
+          recentEl.appendChild(li);
+        });
+      }
+
       function populateFilterOptions(expenses) {
         const catSelect = document.getElementById("filter-category");
         const payerSelect = document.getElementById("filter-payer");
@@ -1104,12 +1496,16 @@
         const prevPayer = state.filters.payer;
 
         catSelect.replaceChildren(new Option("Tất cả danh mục", "ALL"));
-        for (const c of [...new Set(expenses.map((e) => e.category_name))].sort()) {
+        for (const c of [...new Set(expenses.map((e) => e.category_name))].sort((a, b) =>
+          a.localeCompare(b, "vi")
+        )) {
           catSelect.add(new Option(c, c, false, c === prevCat));
         }
 
         payerSelect.replaceChildren(new Option("Tất cả người trả", "ALL"));
-        for (const p of [...new Set(expenses.map((e) => e.payer_name))].sort()) {
+        for (const p of [...new Set(expenses.map((e) => e.payer_name))].sort((a, b) =>
+          a.localeCompare(b, "vi")
+        )) {
           payerSelect.add(new Option(p, p, false, p === prevPayer));
         }
       }
@@ -1125,10 +1521,10 @@
           ["Tổng tiền", formatAmount(expense.total_amount, false)],
           ["Phần của bạn", expense.my_share != null ? formatAmount(expense.my_share, false) : "Không tham gia"],
           ["Người trả", expense.payer_name],
-          ["Ngày tạo", new Date(expense.created_at).toLocaleString("vi-VN")],
+          ["Ngày tạo", formatDateTime(expense.created_at)],
         ];
         if (expense.confirmed_at) {
-          rows.push(["Ngày xác nhận", new Date(expense.confirmed_at).toLocaleString("vi-VN")]);
+          rows.push(["Ngày xác nhận", formatDateTime(expense.confirmed_at)]);
         }
         for (const [k, v] of rows) {
           const row = document.createElement("div");
@@ -1141,15 +1537,17 @@
           details.appendChild(row);
         }
 
-        const actions = document.getElementById("modal-actions");
-        actions.replaceChildren();
-        if (expense.review_url && tg?.openTelegramLink) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn-primary";
-          btn.textContent = "Mở duyệt trong Mini App";
-          btn.onclick = () => tg.openTelegramLink(expense.review_url);
-          actions.appendChild(btn);
+        const notice = document.getElementById("modal-notice");
+        if (expense.status === "PENDING") {
+          notice.textContent =
+            "Khoản chi đang chờ xác nhận. Mở thẻ khoản chi trong nhóm chat để đồng ý, từ chối hoặc chỉnh sửa.";
+          notice.hidden = false;
+        } else if (expense.status === "DISPUTED") {
+          notice.textContent =
+            "Khoản chi đã bị từ chối. Người tạo có thể sửa hoặc huỷ khoản chi từ thẻ trong nhóm chat.";
+          notice.hidden = false;
+        } else {
+          notice.hidden = true;
         }
         modalEl.hidden = false;
       }
@@ -1171,16 +1569,20 @@
 
         if (!state.expenses.length) {
           const li = document.createElement("li");
-          li.textContent = "Phòng chưa có khoản chi nào. Dùng /new trong nhóm chat để bắt đầu.";
-          li.style.color = "var(--text-muted)";
+          const note = document.createElement("p");
+          note.className = "empty-text";
+          note.textContent = "Phòng chưa có khoản chi nào. Dùng /new trong nhóm chat để bắt đầu.";
+          li.appendChild(note);
           expensesEl.appendChild(li);
           return;
         }
 
         if (!filtered.length) {
           const li = document.createElement("li");
-          li.textContent = "Không tìm thấy khoản chi nào khớp bộ lọc hiện tại.";
-          li.style.color = "var(--text-muted)";
+          const note = document.createElement("p");
+          note.className = "empty-text";
+          note.textContent = "Không tìm thấy khoản chi nào khớp bộ lọc hiện tại.";
+          li.appendChild(note);
           expensesEl.appendChild(li);
           return;
         }
@@ -1199,7 +1601,7 @@
           title.textContent = expense.description;
           const sub = document.createElement("div");
           sub.className = "row-meta";
-          const dateStr = new Date(expense.created_at).toLocaleDateString("vi-VN");
+          const dateStr = formatDate(expense.created_at);
           const myText = expense.my_share != null ? ` · Phần bạn: ${formatAmount(expense.my_share, false)}` : "";
           sub.textContent = `${expense.category_name} · ${expense.payer_name} trả · ${dateStr}${myText}`;
           const chipWrap = document.createElement("div");
@@ -1310,11 +1712,22 @@
           }
 
           state.expenses = expenseList;
+          state.botUsername = session.bot_username || "";
           loadingView.hidden = true;
           mainTabs.hidden = false;
-          renderOverview(balance, expenseList);
+          renderPeriod(balance, expenseList);
+          renderBalance(balance, expenseList);
+          renderCategories(expenseList);
+          renderCategoryChips(expenseList);
+          renderRecent(expenseList);
           populateFilterOptions(expenseList);
           renderExpenses();
+          const hasRoom = Boolean(balance.room);
+          periodCard.hidden = !hasRoom;
+          recentCard.hidden = !hasRoom;
+          newExpenseBtn.hidden = !hasRoom || !state.botUsername || !tg;
+          newExpenseHint.hidden = newExpenseBtn.hidden;
+          if (!hasRoom) categoryCard.hidden = true;
           switchTab(state.activeTab);
         } catch (error) {
           showError("Lỗi kết nối khi tải dữ liệu phòng.", { error: String(error) });
@@ -1508,6 +1921,22 @@
       });
       document.getElementById("filter-mine").addEventListener("change", (e) => {
         state.filters.mineOnly = e.target.checked;
+        renderExpenses();
+      });
+      document.getElementById("see-all").addEventListener("click", () => switchTab("history"));
+      newExpenseBtn.addEventListener("click", () => {
+        if (tg?.openTelegramLink && state.botUsername) {
+          tg.openTelegramLink(`https://t.me/${state.botUsername}`);
+        }
+      });
+      chipsEl.addEventListener("click", (event) => {
+        const pill = event.target.closest(".pill");
+        if (!pill) return;
+        state.quickCategory = pill.dataset.category;
+        state.filters.category = state.quickCategory;
+        document.getElementById("filter-category").value = state.quickCategory;
+        renderCategoryChips(state.expenses);
+        renderRecent(state.expenses);
         renderExpenses();
       });
       document.getElementById("modal-close").addEventListener("click", () => {

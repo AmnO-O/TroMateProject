@@ -16,7 +16,13 @@ async def test_miniapp_serves_uc11_dashboard_and_design_tokens(client) -> None:
 
     # UC11 screens, filters, states & preserved UC05 review screen
     assert 'data-tab="overview"' in html
+    assert 'data-tab="balance"' in html
     assert 'data-tab="history"' in html
+    assert 'id="period-card"' in html
+    assert 'id="period-total"' in html
+    assert 'id="category-chips"' in html
+    assert 'id="recent-expenses"' in html
+    assert 'id="new-expense-btn"' in html
     assert 'id="filter-search"' in html
     assert 'id="filter-category"' in html
     assert 'id="filter-payer"' in html
