@@ -60,7 +60,7 @@ def _format_debtor_mention(reminder: DebtReminderDTO) -> str:
 
 
 def _has_qr_action(reminder: DebtReminderDTO) -> bool:
-    return reminder.has_bank_details and bool(reminder.vietqr_url or reminder.transfer_id)
+    return bool(reminder.vietqr_url) or (reminder.has_bank_details and bool(reminder.transfer_id))
 
 
 def render_debt_reminder_html(reminder: DebtReminderDTO) -> str:
@@ -68,6 +68,8 @@ def render_debt_reminder_html(reminder: DebtReminderDTO) -> str:
 
     if reminder.amount <= 0:
         raise ValueError("Debt reminder amount must be positive")
+    if reminder.threshold_hours <= 0:
+        raise ValueError("Debt reminder threshold_hours must be positive")
 
     copy = _TEMPLATES.get(reminder.locale, _TEMPLATES["vi"])
     safe_recipient = escape(reminder.recipient_name)

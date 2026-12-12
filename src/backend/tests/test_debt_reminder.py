@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.bots.debt_reminder import build_debt_reminder_keyboard, render_debt_reminder_html
-from app.bots.interface import DebtReminderDTO, build_debt_pay_callback
+pytest.importorskip("aiogram")
+
+from app.bots.debt_reminder import build_debt_reminder_keyboard, render_debt_reminder_html  # noqa: E402
+from app.bots.interface import DebtReminderDTO, build_debt_pay_callback  # noqa: E402
 
 
 def _make_reminder(**overrides) -> DebtReminderDTO:
@@ -106,8 +108,20 @@ def test_html_escapes_user_fields() -> None:
     assert "&lt;REF&gt;" in html
 
 
-def test_rejects_non_positive_amount_and_oversized_callback() -> None:
+def test_rejects_non_positive_amount_threshold_and_oversized_callback() -> None:
     with pytest.raises(ValueError):
         render_debt_reminder_html(_make_reminder(amount=0))
     with pytest.raises(ValueError):
+        render_debt_reminder_html(_make_reminder(threshold_hours=0))
+    with pytest.raises(ValueError):
         build_debt_pay_callback("x" * 60)
+
+
+def test_explicit_vietqr_url_renders_pay_action() -> None:
+    reminder = _make_reminder(has_bank_details=False)
+    html = render_debt_reminder_html(reminder)
+    kb = build_debt_reminder_keyboard(reminder)
+
+    assert "Thanh toán (VietQR)" in html
+    assert kb is not None
+    assert kb.inline_keyboard[0][0].url == reminder.vietqr_url
