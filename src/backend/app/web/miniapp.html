@@ -902,14 +902,14 @@
         </button>
       </nav>
 
-      <div id="tab-overview" hidden>
-        <section id="empty-room-card" class="card" hidden>
-          <h2>Chưa có dữ liệu phòng</h2>
-          <p id="empty-room-hint" style="margin: 6px 0 0; font-size: 14px; color: var(--text-muted)">
-            Hãy mở Mini App từ nhóm phòng trọ (lệnh <code>/balance</code> hoặc <code>/app</code>), hoặc gửi <code>/new Đi chợ 150k</code> để ghi khoản chi đầu tiên.
-          </p>
-        </section>
+      <section id="empty-room-card" class="card" hidden>
+        <h2>Chưa có dữ liệu phòng</h2>
+        <p id="empty-room-hint" style="margin: 6px 0 0; font-size: 14px; color: var(--text-muted)">
+          Hãy mở Mini App từ nhóm phòng trọ (lệnh <code>/balance</code> hoặc <code>/app</code>), hoặc gửi <code>/new Đi chợ 150k</code> để ghi khoản chi đầu tiên.
+        </p>
+      </section>
 
+      <div id="tab-overview" hidden>
         <section id="period-card" class="hero-card period" hidden>
           <div class="period-head">
             <span id="period-label" class="overline">Chi tiêu chung</span>
@@ -1445,7 +1445,9 @@
           const li = document.createElement("li");
           const note = document.createElement("p");
           note.className = "empty-text";
-          note.textContent = "Chưa có khoản chi nào khớp danh mục này.";
+          note.textContent = expenses.length
+            ? "Chưa có khoản chi nào khớp danh mục này."
+            : "Phòng chưa có khoản chi nào. Dùng /new trong nhóm chat để bắt đầu.";
           li.appendChild(note);
           recentEl.appendChild(li);
           return;
@@ -1507,6 +1509,15 @@
           a.localeCompare(b, "vi")
         )) {
           payerSelect.add(new Option(p, p, false, p === prevPayer));
+        }
+
+        // A refresh can remove the selected category or payer; drop the stale filter.
+        if (prevCat !== "ALL" && !catSelect.querySelector(`option[value="${CSS.escape(prevCat)}"]`)) {
+          state.filters.category = "ALL";
+          state.quickCategory = "ALL";
+        }
+        if (prevPayer !== "ALL" && !payerSelect.querySelector(`option[value="${CSS.escape(prevPayer)}"]`)) {
+          state.filters.payer = "ALL";
         }
       }
 
@@ -1725,9 +1736,10 @@
           const hasRoom = Boolean(balance.room);
           periodCard.hidden = !hasRoom;
           recentCard.hidden = !hasRoom;
-          newExpenseBtn.hidden = !hasRoom || !state.botUsername || !tg;
+          newExpenseBtn.hidden = !hasRoom || !state.botUsername || !tg?.openTelegramLink;
           newExpenseHint.hidden = newExpenseBtn.hidden;
           if (!hasRoom) categoryCard.hidden = true;
+          document.getElementById("expenses-card").hidden = !hasRoom;
           switchTab(state.activeTab);
         } catch (error) {
           showError("Lỗi kết nối khi tải dữ liệu phòng.", { error: String(error) });
@@ -1913,6 +1925,9 @@
       });
       document.getElementById("filter-category").addEventListener("change", (e) => {
         state.filters.category = e.target.value;
+        state.quickCategory = e.target.value;
+        renderCategoryChips(state.expenses);
+        renderRecent(state.expenses);
         renderExpenses();
       });
       document.getElementById("filter-payer").addEventListener("change", (e) => {
