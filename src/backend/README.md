@@ -6,6 +6,47 @@ working software for **UC01** (Log Shared Expense), **UC03b** (Interpret Expense
 Details & Split), **UC05** (Confirm, Reject or Edit Pending Expense), and live
 ledger balances (`SCRUM-122`–`SCRUM-126`, `SCRUM-136`). See [Database](#database).
 
+## PA5 · UC04-AF01 landlord invoices
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Open the room
+dashboard as Room Rep and select **Ghi hóa đơn chủ trọ**. Review the amounts,
+correct them, choose participants and preview the split before sharing.
+The bot queues a UC05 card. Only unanimous approval changes the ledger.
+
+The UC03a reader can populate the form through `window.invoiceDraft` before
+load or a `tromate:invoice` CustomEvent with the following JSON as its detail.
+Photo upload, scan accounting and standalone meter history belong to UC03a
+and the meter flow. The form also supports manual entry.
+
+```json
+{
+  "period": "2026-10",
+  "rent": 4000000,
+  "electricity": {"previous": 1250, "current": 1380, "unit_price": 5000},
+  "water": {"amount": 270000},
+  "surcharges": {"Phí dịch vụ": 200000},
+  "printed_total": 5120000
+}
+```
+
+Send `POST /api/miniapp/invoice` with `X-Telegram-Init-Data`. An empty body
+returns room members and saved tariffs. A JSON body returns a preview.
+Resubmit the reviewed values with its token in `X-Invoice-Review` to share.
+The API recalculates before saving. A mismatch with the printed total blocks
+sharing. A meter discrepancy shows a warning and retains the invoice amount.
+Explicit tariffs are saved at share time. To save a price independently
+without sharing a bill, use **Lưu riêng đơn giá** or send
+`PUT /api/miniapp/invoice/tariff` with `{"utility":"water","price":15000}`.
+A cancelled invoice frees the period.
+
+Omit `participants` for all members or supply member UUIDs. Changing selection
+resets the form to `EQUAL`. For `CUSTOM_AMOUNT` or `CUSTOM_RATIO`, supply
+`shares` keyed by participant UUID in whole VND or hundredths of one percent.
+Include at least one reviewer other than the payer.
+
+Run `uv run pytest tests/test_uc04_invoice.py tests/db/test_uc04_invoice.py`
+with a disposable `TEST_DATABASE_URL` for the database case.
+
 ## What is included
 
 - FastAPI app (`v0.2.0`) with `/health`, `/webhook/telegram`, `/miniapp`, and a

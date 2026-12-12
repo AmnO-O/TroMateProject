@@ -35,6 +35,14 @@ class ExpenseRepository(BaseRepository):
             stmt = stmt.with_for_update(of=Expense)
         return (await self._session.scalars(stmt)).one_or_none()
 
+    async def invoice_for_period(self, room_id: uuid.UUID, period: str) -> Expense | None:
+        stmt = select(Expense).where(
+            Expense.room_id == room_id,
+            Expense.invoice_period == period,
+            Expense.status != ExpenseStatus.CANCELLED,
+        )
+        return await self._session.scalar(stmt)
+
     async def add(self, expense: Expense) -> Expense:
         """Insert an expense together with any ``splits``/``approvals`` attached to it."""
 

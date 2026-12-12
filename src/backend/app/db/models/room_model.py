@@ -27,6 +27,8 @@ class Room(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     telegram_chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    electricity_price: Mapped[int | None] = mapped_column(BigInteger)
+    water_price: Mapped[int | None] = mapped_column(BigInteger)
     name: Mapped[str] = mapped_column(String(128))
     plan_type: Mapped[PlanType] = mapped_column(
         str_enum(PlanType), server_default=text("'FREE'"), default=PlanType.FREE
