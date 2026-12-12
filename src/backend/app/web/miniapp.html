@@ -631,6 +631,28 @@
         const el = id => document.getElementById(id);
         const feedback = el("expense-feedback");
         const submit = el("expense-submit");
+        function resetForm() {
+          const form = el("expense-form");
+          form.reset();
+          form.hidden = true;
+          form.onsubmit = null;
+          for (const id of ["edit-fields", "reject-fields"]) {
+            el(id).hidden = true;
+            el(id).disabled = true;
+          }
+          el("expense-category").replaceChildren();
+          el("expense-splits").querySelectorAll("label").forEach(row => row.remove());
+          el("expense-reason").required = false;
+          el("expense-note").required = false;
+          el("note-label").hidden = true;
+          submit.hidden = true;
+          submit.disabled = false;
+        }
+        resetForm();
+        feedback.textContent = "";
+        el("expense-actions").replaceChildren();
+        clearInterval(reviewTimer);
+        el("expense-time").textContent = "";
         const call = async payload => {
           const response = await fetch("/api/miniapp/expense", {method: "POST",
             headers: {"Content-Type":"application/json", "X-Telegram-Init-Data":initData},
@@ -704,9 +726,13 @@
           showForm(intent);
 
           function showForm(action) {
+            resetForm();
+            feedback.textContent = "";
+            el("expense-form").hidden = false;
             const splitRows = [];
             if (action === "edit") {
               el("edit-fields").hidden = false;
+              el("edit-fields").disabled = false;
               el("expense-description").value = view.description;
               el("expense-total").value = view.total_amount;
               for (const [id,name] of Object.entries(view.categories))
@@ -753,8 +779,13 @@
               splitRows.forEach(r => r.check.onchange = setMode); setMode();
             } else if (["reject","addreason"].includes(action)) {
               el("reject-fields").hidden = false;
+              el("reject-fields").disabled = false;
               el("expense-reason").required = true;
-              el("expense-reason").onchange = () => el("note-label").hidden = el("expense-reason").value !== "OTHER";
+              el("expense-reason").onchange = () => {
+                const other = el("expense-reason").value === "OTHER";
+                el("note-label").hidden = !other;
+                el("expense-note").required = other;
+              };
             }
             submit.hidden = false;
             submit.textContent = {agree:"Xác nhận đồng ý",edit:"Lưu thay đổi",reject:"Gửi khiếu nại",addreason:"Gửi lý do bổ sung",cancel:"Xác nhận hủy khoản chi"}[action];
