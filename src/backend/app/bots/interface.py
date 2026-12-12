@@ -61,6 +61,7 @@ CALLBACK_PREFIX_DRAFT_SHARE = "draft:share"
 CALLBACK_PREFIX_DRAFT_TURN_OFF = "draft:off"
 CALLBACK_PREFIX_DRAFT_EDIT = "draft:edit"
 CALLBACK_PREFIX_DRAFT_CANCEL = "draft:cancel"
+CALLBACK_PREFIX_DEBT_PAY = "debt:pay"
 
 
 def build_agree_callback(expense_id: uuid.UUID, version: int) -> str:
@@ -103,6 +104,15 @@ def build_draft_cancel_callback(draft_id: uuid.UUID) -> str:
     """Build callback data for ``[Cancel]`` on a UC01 v3.0 draft summary."""
 
     return f"{CALLBACK_PREFIX_DRAFT_CANCEL}:{draft_id}"
+
+
+def build_debt_pay_callback(transfer_id: str) -> str:
+    """Build callback data for ``[Pay via VietQR]`` within Telegram's 64-byte limit."""
+
+    data = f"{CALLBACK_PREFIX_DEBT_PAY}:{transfer_id}"
+    if len(data.encode("utf-8")) > 64:
+        raise ValueError("transfer_id exceeds Telegram 64-byte callback_data limit")
+    return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,3 +162,21 @@ class ConfirmationCardDTO:
     split_method: str = ""
     balances: tuple[tuple[str, int], ...] = ()
     rejection: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DebtReminderDTO:
+    """Presentation payload for a UC10 scheduled debt reminder and VietQR action."""
+
+    transfer_id: str
+    room_name: str
+    debtor_name: str
+    recipient_name: str
+    amount: int
+    debtor_telegram_id: int | None = None
+    threshold_hours: int = 24
+    payment_reference: str = ""
+    has_bank_details: bool = False
+    vietqr_url: str = ""
+    miniapp_url: str = ""
+    locale: Literal["vi", "en"] = "vi"
