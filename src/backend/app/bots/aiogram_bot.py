@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import uuid
 from contextlib import suppress
@@ -19,6 +20,7 @@ from aiogram.types import (
     BotCommandScopeAllGroupChats,
     BotCommandScopeAllPrivateChats,
     CallbackQuery,
+    ChatMemberUpdated,
     ForceReply,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -29,8 +31,14 @@ from aiogram.types import (
 )
 
 from app.adapters.ai_extraction import AIExtractionAdapter
+from app.adapters.image_ocr import ImageOCRAdapter
+from app.adapters.image_store import create_image_store
+from app.adapters.vietqr import VietQRAdapter
 from app.bots.base import BotEngine, TaskTracker
 from app.bots.common import (
+    GROUP_CHAT_TYPES,
+    VIETNAM_TZ,
+    format_vnd,
     group_start_text,
     help_text,
     live_balance_text,
@@ -44,15 +52,23 @@ from app.bots.expense_card import (
     render_draft_summary_html,
 )
 from app.bots.interface import (
+    CALLBACK_PREFIX_ROOM_JOIN,
     TROMATE_BOT_COMMANDS,
     ConfirmationCardDTO,
     DraftSummaryDTO,
     SplitLineDTO,
 )
 from app.core.config import Settings
+from app.db.enums import MemberStatus, SourceType
+from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from app.repositories.usage_repository import UsageRepository
 from app.services.balance_service import BalanceService
+from app.services.bill_and_draft_service import BillAndDraftService
 from app.services.errors import ConflictError, ServiceError
 from app.services.expense_service import ExpenseDraft, ExpenseReview, ExpenseService
+from app.services.room_service import RoomService
+from app.services.room_settings_service import RoomSettingsService
+from app.services.settlement_service import SettlementService
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +82,11 @@ class AiogramEngine(BotEngine):
         *,
         expense_service: ExpenseService | None = None,
         balance_service: BalanceService | None = None,
+        room_service: RoomService | None = None,
+        room_settings_service: RoomSettingsService | None = None,
+        settlement_service: SettlementService | None = None,
+        bill_service: BillAndDraftService | None = None,
+        uow_factory: UnitOfWorkFactory = UnitOfWork,
     ) -> None:
         self.settings = settings
         self.bot = Bot(
@@ -78,6 +99,7 @@ class AiogramEngine(BotEngine):
         self._delivery_task = None
         self._tasks = TaskTracker("app.bots.aiogram_bot")
         self._http_client = httpx.AsyncClient(timeout=10.0)
+        self._uow_factory = uow_factory
         # shortcut: in-memory draft store is lost on restart and not shared across workers; upgrade
         # to Redis/DB when running multiple replicas
         self._drafts: dict[uuid.UUID, ExpenseDraft] = {}
@@ -89,10 +111,42 @@ class AiogramEngine(BotEngine):
             ),
         )
         self._balance_service = balance_service or BalanceService()
+        self._room_service = room_service or RoomService(uow_factory=uow_factory)
+        self._room_settings_service = room_settings_service or RoomSettingsService(
+            uow_factory=uow_factory,
+            durations=settings,
+        )
+        self._settlement_service = settlement_service or SettlementService(
+            uow_factory=uow_factory,
+            qr_generator=VietQRAdapter(),
+        )
+        self._bill_service = bill_service or BillAndDraftService(
+            uow_factory=uow_factory,
+            ocr_adapter=ImageOCRAdapter(
+                api_key=settings.gemini_api_key,
+                receipt_model=settings.gemini_model,
+                meter_model=settings.gemini_meter_model,
+            ),
+            image_store=create_image_store(
+                backend=settings.image_storage_backend,
+                local_root=settings.local_storage_dir,
+                r2_endpoint_url=settings.r2_endpoint_url,
+                r2_access_key_id=settings.r2_access_key_id,
+                r2_secret_access_key=settings.r2_secret_access_key,
+                r2_bucket_name=settings.r2_bucket_name,
+            ),
+        )
 
+        self.router.my_chat_member.register(self._on_my_chat_member)
+        self.router.chat_member.register(self._on_chat_member)
+        self.router.message.register(self._on_new_chat_members, F.new_chat_members)
+        self.router.message.register(self._on_left_chat_member, F.left_chat_member)
+        self.router.message.register(self._on_new_photo_expense, F.photo)
         self.router.message.register(self._on_start, CommandStart())
         self.router.message.register(self._on_new_expense, Command("new"))
         self.router.message.register(self._on_balance, Command("balance"))
+        self.router.message.register(self._on_debts, Command("debts"))
+        self.router.message.register(self._on_window, Command("window"))
         self.router.message.register(self._on_app, Command("app"))
         self.router.message.register(self._on_help, Command("help"))
         self.router.message.register(self._on_slow, Command("slow"))
@@ -100,6 +154,14 @@ class AiogramEngine(BotEngine):
             self._on_draft_edit_reply,
             F.text,
             F.reply_to_message.text.startswith("UC01 "),
+        )
+        self.router.callback_query.register(
+            self._on_room_join,
+            F.data == CALLBACK_PREFIX_ROOM_JOIN,
+        )
+        self.router.callback_query.register(
+            self._on_db_draft_action,
+            F.data.startswith("dbdraft:"),
         )
         self.router.callback_query.register(
             self._on_draft_action,
@@ -153,7 +215,7 @@ class AiogramEngine(BotEngine):
                 await self.bot.set_webhook(
                     url=self.settings.webhook_url,
                     secret_token=self.settings.telegram_webhook_secret,
-                    allowed_updates=["message", "callback_query", "my_chat_member"],
+                    allowed_updates=["message", "callback_query", "my_chat_member", "chat_member"],
                     drop_pending_updates=True,
                     max_connections=10,
                 )
@@ -326,6 +388,191 @@ class AiogramEngine(BotEngine):
             "reply_markup": self._balance_keyboard(chat_id, chat_type),
         }
 
+    async def _ensure_group_member(self, message: Message) -> None:
+        if (
+            message.chat.type in GROUP_CHAT_TYPES
+            and message.from_user is not None
+            and not message.from_user.is_bot
+        ):
+            await self._room_service.register_member(
+                telegram_chat_id=message.chat.id,
+                chat_title=message.chat.title or f"Room {message.chat.id}",
+                telegram_user_id=message.from_user.id,
+                display_name=message.from_user.full_name,
+                username=message.from_user.username,
+            )
+
+    async def _record_usage_event(
+        self,
+        event_type: str,
+        *,
+        telegram_chat_id: int | None = None,
+        telegram_user_id: int | None = None,
+    ) -> None:
+        try:
+            async with self._uow_factory() as uow:
+                room_id = None
+                user_id = None
+                if telegram_chat_id is not None:
+                    room = await uow.rooms.get_room_by_chat_id(telegram_chat_id)
+                    if room is not None:
+                        room_id = room.id
+                if telegram_user_id is not None:
+                    user = await uow.users.get_by_telegram_id(telegram_user_id)
+                    if user is not None:
+                        user_id = user.id
+                session = getattr(uow, "_session", None) or getattr(uow, "session", None)
+                if session is not None:
+                    await UsageRepository(session).record_event(
+                        event_type, user_id=user_id, room_id=room_id
+                    )
+                    await uow.commit()
+        except Exception:
+            logger.debug("Best-effort usage event %s skipped", event_type, exc_info=True)
+
+    def _welcome_card_keyboard(self, chat_id: int) -> InlineKeyboardMarkup:
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="👋 Điểm danh tham gia phòng",
+                        callback_data=CALLBACK_PREFIX_ROOM_JOIN,
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="📱 Mở TroMate Mini App",
+                        url=miniapp_direct_link(self.username, chat_id),
+                    )
+                ],
+            ]
+        )
+
+    async def _on_my_chat_member(self, event: ChatMemberUpdated) -> None:
+        if event.chat.type not in GROUP_CHAT_TYPES:
+            return
+        old_status = getattr(event.old_chat_member, "status", None)
+        new_status = getattr(event.new_chat_member, "status", None)
+        if new_status not in {"member", "administrator"}:
+            return
+        if old_status in {"member", "administrator"}:
+            return
+
+        chat_title = event.chat.title or f"Room {event.chat.id}"
+        if event.from_user is not None and not event.from_user.is_bot:
+            await self._room_service.register_member(
+                telegram_chat_id=event.chat.id,
+                chat_title=chat_title,
+                telegram_user_id=event.from_user.id,
+                display_name=event.from_user.full_name,
+                username=event.from_user.username,
+            )
+
+        welcome_text = (
+            f"👋 <b>Chào mừng đến với TroMate!</b>\n"
+            f"Phòng <b>{escape(chat_title)}</b> đã được kích hoạt để chia tiền "
+            "& theo dõi công nợ minh bạch.\n\n"
+            "• Các thành viên hãy nhấn <b>Điểm danh tham gia phòng</b> bên dưới "
+            "để bot ghi nhận.\n"
+            "• Dùng <code>/new Đi chợ 150k</code> hoặc gửi ảnh hóa đơn kèm chú thích "
+            "<code>/new</code> để ghi chi tiêu."
+        )
+        await self.bot.send_message(
+            event.chat.id,
+            welcome_text,
+            reply_markup=self._welcome_card_keyboard(event.chat.id),
+        )
+
+    async def _on_room_join(self, callback: CallbackQuery) -> None:
+        message = callback.message
+        if (
+            not isinstance(message, Message)
+            or message.chat.type not in GROUP_CHAT_TYPES
+            or callback.from_user is None
+            or callback.from_user.is_bot
+        ):
+            await callback.answer("Chỉ dùng được trong nhóm phòng trọ.", show_alert=True)
+            return
+
+        await self._room_service.register_member(
+            telegram_chat_id=message.chat.id,
+            chat_title=message.chat.title or f"Room {message.chat.id}",
+            telegram_user_id=callback.from_user.id,
+            display_name=callback.from_user.full_name,
+            username=callback.from_user.username,
+        )
+        await callback.answer(
+            f"Đã điểm danh {callback.from_user.full_name} vào phòng!",
+            show_alert=False,
+        )
+
+    async def _on_chat_member(self, event: ChatMemberUpdated) -> None:
+        if event.chat.type not in GROUP_CHAT_TYPES:
+            return
+        user = getattr(event.new_chat_member, "user", None)
+        if user is None or user.is_bot:
+            return
+        old_status = getattr(event.old_chat_member, "status", None)
+        new_status = getattr(event.new_chat_member, "status", None)
+        if new_status in {"member", "administrator", "creator"} and old_status in {
+            "left",
+            "kicked",
+        }:
+            await self._room_service.register_member(
+                telegram_chat_id=event.chat.id,
+                chat_title=event.chat.title or f"Room {event.chat.id}",
+                telegram_user_id=user.id,
+                display_name=user.full_name,
+                username=user.username,
+            )
+        elif new_status in {"left", "kicked"} and old_status not in {"left", "kicked"}:
+            await self._handle_member_left(event.chat.id, user.id, user.full_name)
+
+    async def _on_new_chat_members(self, message: Message) -> None:
+        if message.chat.type not in GROUP_CHAT_TYPES or not message.new_chat_members:
+            return
+        chat_title = message.chat.title or f"Room {message.chat.id}"
+        for user in message.new_chat_members:
+            if user.is_bot:
+                continue
+            await self._room_service.register_member(
+                telegram_chat_id=message.chat.id,
+                chat_title=chat_title,
+                telegram_user_id=user.id,
+                display_name=user.full_name,
+                username=user.username,
+            )
+
+    async def _on_left_chat_member(self, message: Message) -> None:
+        if message.chat.type not in GROUP_CHAT_TYPES or message.left_chat_member is None:
+            return
+        user = message.left_chat_member
+        if user.is_bot:
+            return
+        await self._handle_member_left(message.chat.id, user.id, user.full_name)
+
+    async def _handle_member_left(
+        self, chat_id: int, telegram_user_id: int, display_name: str
+    ) -> None:
+        result = await self._room_settings_service.handle_telegram_member_left(
+            chat_id, telegram_user_id
+        )
+        if result is None:
+            return
+        safe_name = escape(display_name or "Thành viên")
+        if result.status == MemberStatus.LEFT_PENDING_SETTLEMENT:
+            lines = [
+                f"👋 <b>{safe_name}</b> đã rời nhóm nhưng vẫn còn công nợ "
+                "hoặc khoản chi chưa chốt.",
+                "Thành viên này được đánh dấu <i>Chờ tất toán</i> và sẽ không bị chia "
+                "vào các khoản chi mới.",
+            ]
+        else:
+            lines = [f"👋 <b>{safe_name}</b> đã rời phòng trọ."]
+        if result.new_rep_member_id is not None:
+            lines.append("👑 Quyền Trưởng phòng đã được tự động chuyển cho thành viên kế tiếp.")
+        await self.bot.send_message(chat_id, "\n".join(lines))
+
     async def _on_start(self, message: Message) -> None:
         if message.chat.type == "private":
             await message.answer(
@@ -333,6 +580,7 @@ class AiogramEngine(BotEngine):
                 reply_markup=self._private_miniapp_keyboard(),
             )
         else:
+            await self._ensure_group_member(message)
             await message.answer(
                 group_start_text(self.name, self.username, message.chat.id),
                 reply_markup=self._group_miniapp_keyboard(message.chat.id),
@@ -407,6 +655,197 @@ class AiogramEngine(BotEngine):
             render_draft_summary_html(summary),
             reply_markup=build_draft_summary_keyboard(summary),
         )
+        await self._record_usage_event(
+            "BOT_EXPENSE_LOG",
+            telegram_chat_id=message.chat.id,
+            telegram_user_id=message.from_user.id,
+        )
+
+    async def _on_new_photo_expense(self, message: Message) -> None:
+        caption = (message.caption or "").strip()
+        if not caption:
+            return
+        first_token, _, rest = caption.partition(" ")
+        cmd_token = first_token.lower()
+        if cmd_token != "/new" and not cmd_token.startswith("/new@"):
+            return
+        if "@" in cmd_token and self.username:
+            target_bot = cmd_token.split("@", 1)[1]
+            if target_bot != self.username.lower():
+                return
+
+        if message.chat.type not in GROUP_CHAT_TYPES:
+            await message.answer(
+                "Lệnh /new kèm ảnh hóa đơn chỉ dùng trong nhóm chat phòng trọ."
+            )
+            return
+        if message.from_user is None or not message.photo:
+            return
+
+        await self._ensure_group_member(message)
+        photo = message.photo[-1]
+        try:
+            file_info = await self.bot.get_file(photo.file_id)
+            buf = io.BytesIO()
+            await self.bot.download_file(file_info.file_path, destination=buf)
+            image_bytes = buf.getvalue()
+        except Exception:
+            logger.exception("Failed to download receipt photo from Telegram")
+            await message.answer("⚠️ Không thể tải ảnh hóa đơn từ Telegram. Vui lòng thử lại.")
+            return
+
+        try:
+            scan = await self._bill_service.scan_receipt(
+                message.chat.id,
+                message.from_user.id,
+                image_bytes,
+                "image/jpeg",
+                caption=rest.strip(),
+            )
+        except ServiceError as exc:
+            if exc.code == "SCAN_QUOTA_EXHAUSTED":
+                await message.answer(
+                    "⚠️ Phòng đã hết lượt quét hóa đơn miễn phí trong tháng này.\n"
+                    "Bạn vẫn có thể nhập thủ công bằng <code>/new Nội dung Số_tiền</code> "
+                    "hoặc mở Mini App."
+                )
+            else:
+                await message.answer(f"⚠️ Không thể quét hóa đơn: {escape(exc.message)}")
+            return
+
+        await self._record_usage_event(
+            "IMAGE_SCAN",
+            telegram_chat_id=message.chat.id,
+            telegram_user_id=message.from_user.id,
+        )
+
+        if scan.status == "UNREADABLE":
+            await message.answer(
+                "⚠️ Ảnh hóa đơn bị mờ hoặc không đọc được thông tin.\n"
+                "Vui lòng chụp rõ nét hơn hoặc nhập bằng chữ: <code>/new Nội dung Số_tiền</code>"
+            )
+            return
+
+        if (
+            scan.status == "NOT_EXPENSE_DOC"
+            or scan.document_type == "NOT_EXPENSE"
+            or scan.total_amount is None
+            or scan.total_amount <= 0
+        ):
+            await message.answer(
+                "⚠️ Ảnh này không giống hóa đơn chi tiêu hoặc chưa nhận diện được tổng tiền.\n"
+                "Vui lòng thử ảnh khác hoặc nhập bằng chữ: <code>/new Nội dung Số_tiền</code>"
+            )
+            return
+
+        try:
+            draft = await self._bill_service.create_expense_or_draft(
+                message.chat.id,
+                message.from_user.id,
+                description=scan.description,
+                total_amount=scan.total_amount,
+                category_id=scan.category_id,
+                source_type=SourceType.PHOTO,
+                receipt_attachment_id=scan.attachment_id,
+                auto_confirm_enabled=False,
+                as_draft=True,
+            )
+        except ServiceError as exc:
+            await message.answer(f"⚠️ Không thể tạo bản nháp từ hóa đơn: {escape(exc.message)}")
+            return
+
+        await self._record_usage_event(
+            "BOT_EXPENSE_LOG",
+            telegram_chat_id=message.chat.id,
+            telegram_user_id=message.from_user.id,
+        )
+
+        lines = [
+            "🧾 <b>Bản nháp từ hóa đơn</b> (xác nhận thủ công)",
+            f"• Nội dung: <b>{escape(draft.description)}</b>",
+            f"• Số tiền: <b>{format_vnd(draft.total_amount)}</b>",
+            f"• Danh mục: {escape(draft.category_name)}",
+            "• Chia đều cho các thành viên đang hoạt động:",
+        ]
+        for split in draft.splits:
+            lines.append(f"  - {escape(split.display_name)}: {format_vnd(split.share_amount)}")
+        if scan.scans_remaining is not None:
+            lines.append(f"<i>Còn {scan.scans_remaining} lượt quét ảnh trong tháng.</i>")
+
+        edit_url = (
+            f"https://t.me/{self.username or 'your_bot'}?startapp="
+            f"draft_{draft.expense_id.hex}_{message.chat.id}"
+        )
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="✓ Chia sẻ",
+                        callback_data=f"dbdraft:share:{draft.expense_id}",
+                    ),
+                    InlineKeyboardButton(
+                        text="✎ Sửa trong Mini App",
+                        url=edit_url,
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="✕ Hủy",
+                        callback_data=f"dbdraft:cancel:{draft.expense_id}",
+                    )
+                ],
+            ]
+        )
+        await message.answer("\n".join(lines), reply_markup=keyboard)
+
+    async def _on_db_draft_action(self, callback: CallbackQuery) -> None:
+        parts = (callback.data or "").split(":")
+        if len(parts) != 3 or parts[0] != "dbdraft":
+            return
+        _, action, raw_id = parts
+        try:
+            draft_id = uuid.UUID(raw_id)
+        except ValueError:
+            await callback.answer("Yêu cầu không hợp lệ.", show_alert=True)
+            return
+
+        message = callback.message
+        if not isinstance(message, Message) or callback.from_user is None:
+            return
+
+        if action == "cancel":
+            try:
+                await self._bill_service.discard_draft(
+                    message.chat.id, callback.from_user.id, draft_id
+                )
+            except ServiceError as exc:
+                await callback.answer(exc.message[:200], show_alert=True)
+                return
+            await message.edit_text(
+                "🗑️ Đã hủy bản nháp hóa đơn. Không có khoản chi nào được lưu.",
+                reply_markup=None,
+            )
+            await callback.answer("Đã hủy.")
+            return
+
+        if action == "share":
+            try:
+                await self._bill_service.share_draft(
+                    message.chat.id, callback.from_user.id, draft_id
+                )
+            except ServiceError as exc:
+                await callback.answer(exc.message[:200], show_alert=True)
+                return
+            await callback.answer("Đã chia sẻ khoản chi.")
+            await self.publish_expense(
+                draft_id,
+                message.chat.id,
+                callback.from_user.id,
+                fallback=message.message_id,
+            )
+            return
+
+        await callback.answer("Thao tác không hợp lệ.", show_alert=True)
 
     async def _on_draft_action(self, callback: CallbackQuery) -> None:
         parts = (callback.data or "").split(":")
@@ -549,17 +988,141 @@ class AiogramEngine(BotEngine):
         )
 
     async def _on_balance(self, message: Message) -> None:
+        await self._ensure_group_member(message)
         await message.answer(**await self._balance_reply(message.chat.id, message.chat.type))
+
+    async def _on_debts(self, message: Message) -> None:
+        if message.chat.type not in GROUP_CHAT_TYPES:
+            await message.answer("Dùng /debts trong nhóm phòng trọ để xem chi tiết thanh toán.")
+            return
+        if message.from_user is None:
+            return
+        await self._ensure_group_member(message)
+        try:
+            plan = await self._settlement_service.get_settlement_plan(
+                message.chat.id, message.from_user.id
+            )
+        except ServiceError as exc:
+            await message.answer(f"⚠️ Chưa tải được kế hoạch thanh toán: {escape(exc.message)}")
+            return
+
+        lines = [f"💳 <b>Tình hình công nợ phòng {escape(plan.room_name)}</b>"]
+        if plan.is_settled and not plan.pending_payments:
+            lines.append("Mọi người đã cân bằng, không ai nợ ai. ✅")
+        else:
+            if plan.suggested_transfers:
+                lines.append("<b>Gợi ý thanh toán tối ưu:</b>")
+                for t in plan.suggested_transfers:
+                    lines.append(
+                        f"• {escape(t.from_name)} → {escape(t.to_name)}: "
+                        f"<b>{format_vnd(t.amount)}</b>"
+                    )
+            if plan.pending_payments:
+                lines.append("")
+                lines.append("<b>Giao dịch đang chờ xử lý:</b>")
+                for p in plan.pending_payments:
+                    status_label = (
+                        "Đã chuyển (chờ xác nhận)"
+                        if p.status == "PAID"
+                        else "Chờ chuyển khoản"
+                    )
+                    lines.append(
+                        f"• {escape(p.payer_name)} → {escape(p.recipient_name)}: "
+                        f"{format_vnd(p.amount)} ({status_label})"
+                    )
+        if plan.unconfirmed_expense_count > 0:
+            lines.append(
+                f"\n<i>Lưu ý: còn {plan.unconfirmed_expense_count} khoản chi chưa xác nhận.</i>"
+            )
+
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="💳 Thanh toán VietQR trong Mini App",
+                        url=miniapp_direct_link(self.username, message.chat.id),
+                    )
+                ]
+            ]
+        )
+        await message.answer("\n".join(lines), reply_markup=keyboard)
+
+    async def _on_window(self, message: Message) -> None:
+        if message.chat.type not in GROUP_CHAT_TYPES:
+            await message.answer("Dùng /window trong nhóm phòng trọ để xem cài đặt xác nhận.")
+            return
+        if message.from_user is None:
+            return
+        await self._ensure_group_member(message)
+        try:
+            overview = await self._room_settings_service.get_room_settings(
+                message.chat.id, message.from_user.id
+            )
+        except ServiceError as exc:
+            await message.answer(f"⚠️ Chưa tải được cài đặt phòng: {escape(exc.message)}")
+            return
+
+        if overview.review_timeout_minutes is None:
+            window_label = "Chưa thiết lập (xác nhận thủ công)"
+        elif overview.review_timeout_minutes % (24 * 60) == 0:
+            window_label = f"{overview.review_timeout_minutes // (24 * 60)} ngày"
+        elif overview.review_timeout_minutes % 60 == 0:
+            window_label = f"{overview.review_timeout_minutes // 60} giờ"
+        else:
+            window_label = f"{overview.review_timeout_minutes} phút"
+
+        lines = [
+            f"⚙️ <b>Cài đặt phòng {escape(overview.name)}</b>",
+            f"• Thời gian tự động xác nhận: <b>{window_label}</b>",
+        ]
+        if overview.active_vote is not None:
+            ends_str = overview.active_vote.ends_at.astimezone(VIETNAM_TZ).strftime("%d/%m %H:%M")
+            voted_cnt = overview.active_vote.voted_member_count
+            total_cnt = overview.active_vote.active_member_count
+            lines.append(
+                f"• 🗳️ Đang có cuộc bình chọn mở đến {ends_str} "
+                f"({voted_cnt}/{total_cnt} đã bỏ phiếu)."
+            )
+        elif overview.active_change_request is not None:
+            ends_str = overview.active_change_request.ends_at.astimezone(
+                VIETNAM_TZ
+            ).strftime("%d/%m %H:%M")
+            lines.append(
+                f"• 📝 Đang có đề xuất đổi thời gian (đến {ends_str}): "
+                f"{overview.active_change_request.supporter_count}/"
+                f"{overview.active_change_request.required_supporters} ủng hộ."
+            )
+        elif overview.cooldown_until is not None:
+            cd_str = overview.cooldown_until.astimezone(VIETNAM_TZ).strftime("%d/%m/%Y %H:%M")
+            lines.append(f"• ⏳ Thời gian chờ đề xuất mới đến {cd_str}.")
+
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="⚙️ Quản lý trong Mini App",
+                        url=miniapp_direct_link(self.username, message.chat.id),
+                    )
+                ]
+            ]
+        )
+        await message.answer("\n".join(lines), reply_markup=keyboard)
 
     async def _on_app(self, message: Message) -> None:
         if message.chat.type == "private":
             await message.answer(
-                "Open the TroMate Mini App from the button below.",
+                "Mở TroMate Mini App bằng nút bên dưới.",
                 reply_markup=self._private_miniapp_keyboard(),
             )
         else:
+            await self._ensure_group_member(message)
+            await self._record_usage_event(
+                "MINIAPP_OPEN",
+                telegram_chat_id=message.chat.id,
+                telegram_user_id=message.from_user.id if message.from_user else None,
+            )
             await message.answer(
-                f"Open the TroMate Mini App: {miniapp_direct_link(self.username, message.chat.id)}",
+                f"Mở TroMate Mini App: {miniapp_direct_link(self.username, message.chat.id)}",
                 reply_markup=self._group_miniapp_keyboard(message.chat.id),
             )
 
