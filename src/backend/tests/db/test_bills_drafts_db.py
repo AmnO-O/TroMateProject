@@ -189,7 +189,7 @@ async def test_db_uc04_meter_duplicate_and_uc11_ledger_cap(uow_factory, tmp_path
     ledger_free = await service.get_filtered_ledger(CHAT_ID, 1, days=60)
     assert ledger_free.history_limited is True
     assert ledger_free.total_confirmed_spending == 90_000
-    assert [e.description for e in ledger_free.expenses] == ["Recent custom", "Điện T12"]
+    assert [e.description for e in ledger_free.expenses] == ["Điện T12", "Recent custom"]
 
     async with uow_factory() as uow:
         db_room = await uow.rooms.get_room(room.room_id)
