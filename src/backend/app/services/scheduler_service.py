@@ -757,8 +757,10 @@ class SchedulerService:
         else:
             winners = []
 
-        if len(winners) == 1:
-            winner = winners[0]
+        if winners:
+            # UC13-AF10: single winner or median tie-breaker among tied top proposals.
+            ordered = sorted(winners, key=lambda p: p.proposed_minutes)
+            winner = ordered[len(ordered) // 2]
             vote.status = WindowVoteStatus.ADOPTED
             vote.adopted_window_minutes = winner.proposed_minutes
             room.review_timeout_minutes = winner.proposed_minutes
