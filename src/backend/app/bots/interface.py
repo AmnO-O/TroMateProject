@@ -21,33 +21,45 @@ class BotCommandSpec:
 TROMATE_BOT_COMMANDS: tuple[BotCommandSpec, ...] = (
     BotCommandSpec(
         command="start",
-        description="Open TroMate Mini App",
+        description="Khởi động TroMate và mở Mini App",
         scope="all",
         usage_example="/start",
     ),
     BotCommandSpec(
         command="help",
-        description="Show available commands and /new usage",
+        description="Hướng dẫn sử dụng các lệnh TroMate",
         scope="all",
         usage_example="/help",
     ),
     BotCommandSpec(
         command="app",
-        description="Open the Mini App",
+        description="Mở TroMate Mini App",
         scope="all",
         usage_example="/app",
     ),
     BotCommandSpec(
         command="balance",
-        description="Show room balances",
+        description="Xem số dư công nợ của phòng",
         scope="group",
         usage_example="/balance",
     ),
     BotCommandSpec(
         command="new",
-        description="Log a shared expense via Vietnamese text",
+        description="Ghi khoản chi chung (chữ hoặc ảnh hóa đơn)",
         scope="group",
         usage_example="/new Đi chợ 150k chia tao với Nam",
+    ),
+    BotCommandSpec(
+        command="debts",
+        description="Xem chi tiết nợ cần trả & thanh toán VietQR",
+        scope="group",
+        usage_example="/debts",
+    ),
+    BotCommandSpec(
+        command="window",
+        description="Xem & quản lý thời gian tự xác nhận của phòng",
+        scope="group",
+        usage_example="/window",
     ),
 )
 
@@ -55,6 +67,7 @@ CALLBACK_PREFIX_EXPENSE_AGREE = "expense:agree"
 CALLBACK_PREFIX_EXPENSE_REJECT = "expense:reject"
 CALLBACK_PREFIX_EXPENSE_EDIT = "expense:edit"
 CALLBACK_PREFIX_BALANCE_REFRESH = "balance:refresh"
+CALLBACK_PREFIX_ROOM_JOIN = "room:join"
 
 CALLBACK_PREFIX_DRAFT = "draft"
 CALLBACK_PREFIX_DRAFT_SHARE = "draft:share"
