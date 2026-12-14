@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedAtMixin, UUIDPrimaryKeyMixin, str_enum
@@ -32,6 +32,9 @@ class Payment(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("bank_accounts.id", ondelete="SET NULL")
     )
     amount: Mapped[int] = mapped_column(BigInteger)  # whole VND
+    reference_code: Mapped[str] = mapped_column(
+        String(64), default="", server_default=text("''")
+    )
     vietqr_payload: Mapped[str] = mapped_column(Text)
     status: Mapped[PaymentStatus] = mapped_column(
         str_enum(PaymentStatus), server_default=text("'PENDING'"), default=PaymentStatus.PENDING
@@ -39,5 +42,12 @@ class Payment(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     proof_attachment_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("attachments.id", ondelete="SET NULL")
     )
+    transaction_ref: Mapped[str | None] = mapped_column(String(128))
+    dispute_note: Mapped[str | None] = mapped_column(Text)
     paid_at: Mapped[datetime | None]
     received_at: Mapped[datetime | None]
+    cancelled_at: Mapped[datetime | None]
+    cancelled_by_member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("room_members.id", ondelete="RESTRICT")
+    )
+    reminder_sent_at: Mapped[datetime | None]

@@ -84,6 +84,11 @@ class DurationSettings(BaseSettings):
     deadline_reminder_before_minutes: int = Field(default=24 * 60, gt=0)
     # ... only when the expense's window is longer than this.
     deadline_reminder_min_window_minutes: int = Field(default=24 * 60, gt=0)
+    # BR06/UC10: debt reminders at 24h and 48h of continuous negative balance.
+    debt_reminder_first_minutes: int = Field(default=24 * 60, gt=0)
+    debt_reminder_second_minutes: int = Field(default=48 * 60, gt=0)
+    # UC09: reminder for recipient to confirm a PAID payment.
+    payment_confirm_reminder_minutes: int = Field(default=24 * 60, gt=0)
 
     @model_validator(mode="after")
     def validate_durations(self) -> DurationSettings:
@@ -154,6 +159,18 @@ class DurationSettings(BaseSettings):
     def deadline_reminder_before(self) -> timedelta:
         return timedelta(minutes=self.deadline_reminder_before_minutes)
 
+    @property
+    def debt_reminder_first(self) -> timedelta:
+        return timedelta(minutes=self.debt_reminder_first_minutes)
+
+    @property
+    def debt_reminder_second(self) -> timedelta:
+        return timedelta(minutes=self.debt_reminder_second_minutes)
+
+    @property
+    def payment_confirm_reminder(self) -> timedelta:
+        return timedelta(minutes=self.payment_confirm_reminder_minutes)
+
     def needs_deadline_reminder(self, window_minutes: int | None) -> bool:
         """Whether an expense with this window gets a reminder before its deadline (UC06-AF05)."""
 
@@ -161,6 +178,9 @@ class DurationSettings(BaseSettings):
             window_minutes is not None
             and window_minutes > self.deadline_reminder_min_window_minutes
         )
+
+
+_DEV_OPERATOR_JWT_SECRET = "dev-operator-secret-change-in-production-32chars"
 
 
 class Settings(DatabaseSettings, DurationSettings):
@@ -186,6 +206,23 @@ class Settings(DatabaseSettings, DurationSettings):
     # Google Gemini (AI Extraction Adapter). Empty means the rule-based VND parser fallback is used.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_meter_model: str = "gemini-3.5-flash"
+    paddle_ocr_enabled: bool = True
+
+    # Image storage (receipts, meter photos, payment proofs)
+    image_storage_backend: Literal["local", "r2"] = "local"
+    local_storage_dir: str = "./storage"
+    r2_endpoint_url: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket_name: str = ""
+
+    # Operator portal authentication (UC14)
+    operator_jwt_secret: str = _DEV_OPERATOR_JWT_SECRET
+    operator_session_ttl_minutes: int = Field(default=480, gt=0)
+
+    # Background scheduler polling interval
+    scheduler_poll_interval_seconds: int = Field(default=15, gt=0)
 
     @field_validator("log_level")
     @classmethod
@@ -235,6 +272,13 @@ class Settings(DatabaseSettings, DurationSettings):
                 raise ValueError("PUBLIC_BASE_URL is required when AUTO_SET_WEBHOOK=true")
             if self.public_base_url and not self.public_base_url.startswith("https://"):
                 raise ValueError("PUBLIC_BASE_URL must use https outside the test environment")
+        if self.app_env == "production":
+            secret = self.operator_jwt_secret.strip()
+            if secret == _DEV_OPERATOR_JWT_SECRET or len(secret) < 32:
+                raise ValueError(
+                    "OPERATOR_JWT_SECRET must be set to a non-default secret of at least 32 "
+                    "characters when APP_ENV=production"
+                )
         return self
 
     @property
