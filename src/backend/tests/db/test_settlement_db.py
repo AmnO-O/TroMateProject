@@ -22,9 +22,12 @@ _TINY_PNG = base64.b64decode(
 
 
 async def _seed_confirmed_balances(uow_factory, room) -> None:
-    expense = await make_expense(uow_factory, room, total=300_000, status=ExpenseStatus.CONFIRMED)
+    expense = await make_expense(uow_factory, room, total=300_000, status=ExpenseStatus.PENDING)
     now = datetime.now(UTC)
     async with uow_factory() as uow:
+        db_expense = await uow.expenses.get(expense.id)
+        db_expense.status = ExpenseStatus.CONFIRMED
+        db_expense.confirmed_at = now
         await uow.ledger.append_many(
             (
                 LedgerEntry(
