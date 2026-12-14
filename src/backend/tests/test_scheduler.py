@@ -895,7 +895,7 @@ async def test_uc13_vote_tie_fails_and_callbacks_work() -> None:
     hao, lan, _ = members
     t0 = datetime(2026, 12, 14, 8, 0, tzinfo=UTC)
 
-    # Tied vote with built-in closer -> FAILED
+    # Tied vote with built-in closer -> median tie-breaker (UC13-AF10)
     tied = WindowVote(
         id=uuid.uuid4(),
         room_id=room.id,
@@ -919,12 +919,29 @@ async def test_uc13_vote_tie_fails_and_callbacks_work() -> None:
     ]
     store.votes[tied.id] = tied
 
+    # Zero-ballot vote -> FAILED
+    empty_vote = WindowVote(
+        id=uuid.uuid4(),
+        room_id=room.id,
+        opened_by_member_id=hao.id,
+        source="REP_INIT",
+        voting_period_minutes=720,
+        status=WindowVoteStatus.OPEN,
+        ends_at=t0,
+        reminder_sent=True,
+        proposals=[p1],
+        ballots=[],
+    )
+    store.votes[empty_vote.id] = empty_vote
+
     service = _build_service(store, notifier=notifier)
     stats = await service.tick(now=t0)
-    assert stats.votes_closed == 1
-    assert tied.status == WindowVoteStatus.FAILED
-    assert tied.adopted_window_minutes is None
-    assert room.review_timeout_minutes is None
+    assert stats.votes_closed == 2
+    assert tied.status == WindowVoteStatus.ADOPTED
+    assert tied.adopted_window_minutes == 2880
+    assert room.review_timeout_minutes == 2880
+    assert empty_vote.status == WindowVoteStatus.FAILED
+    assert empty_vote.adopted_window_minutes is None
 
     # Custom callbacks invoked when provided
     closer_calls: list[uuid.UUID] = []

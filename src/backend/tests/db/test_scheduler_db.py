@@ -244,7 +244,11 @@ async def test_db_uc13_vote_uc15_expiry_and_skip_locked_jobs(
             status=WindowRequestStatus.OPEN,
             ends_at=t0 + timedelta(days=3),
         )
-        session.add_all([vote, p1, b1, req])
+        session.add(vote)
+        await session.flush()
+        session.add(p1)
+        await session.flush()
+        session.add_all([b1, req])
 
         repo = SchedulerRepository(session)
         await repo.enqueue_job(
