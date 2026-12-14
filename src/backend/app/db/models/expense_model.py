@@ -4,12 +4,22 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Text, false, func, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    false,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, CreatedAtMixin, UUIDPrimaryKeyMixin, str_enum
-from app.db.enums import ExpenseStatus, SourceType, SplitType
+from app.db.enums import ExpenseStatus, SourceType, SplitType, UtilityType
 
 if TYPE_CHECKING:
     from app.db.models.expense_approval_model import ExpenseApproval
@@ -38,6 +48,18 @@ class Expense(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ),
         # Lazy resolve_overdue(room): PENDING expenses whose review_deadline has passed.
         Index("ix_expenses_room_id_status_review_deadline", "room_id", "status", "review_deadline"),
+        # UC04-AF05: prevent duplicate electricity/water bills for the same room + billing period.
+        Index(
+            "uq_expenses_utility_billing_period",
+            "room_id",
+            "utility_type",
+            "billing_period",
+            unique=True,
+            postgresql_where=text(
+                "utility_type IN ('ELECTRICITY', 'WATER') AND billing_period IS NOT NULL "
+                "AND status IN ('PENDING', 'CONFIRMED')"
+            ),
+        ),
     )
 
     room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"))
@@ -61,6 +83,11 @@ class Expense(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         str_enum(ExpenseStatus), server_default=text("'PENDING'"), default=ExpenseStatus.PENDING
     )
     source_type: Mapped[SourceType] = mapped_column(str_enum(SourceType))
+    utility_type: Mapped[UtilityType | None] = mapped_column(str_enum(UtilityType))
+    billing_period: Mapped[str | None] = mapped_column(String(16))
+    meter_prev_reading: Mapped[int | None]
+    meter_curr_reading: Mapped[int | None]
+    meter_unit_price: Mapped[int | None] = mapped_column(BigInteger)
     receipt_attachment_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("attachments.id", ondelete="SET NULL")
     )
@@ -70,6 +97,8 @@ class Expense(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     review_window_minutes: Mapped[int | None]
     # True when the room's default action resolved the expense at its deadline (UC06).
     auto_resolved: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    auto_confirm_disabled: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    draft_message_id: Mapped[int | None] = mapped_column(BigInteger)
     content_revision: Mapped[int] = mapped_column(server_default=text("1"), default=1)
     version: Mapped[int] = mapped_column(server_default=text("1"), default=1)
     confirmed_at: Mapped[datetime | None]

@@ -533,7 +533,7 @@ class ExpenseService:
             and expense.review_deadline
             and expense.review_deadline <= now
         ):
-            await self._resolve_due(uow, expense, room.review_default_action)
+            await self._resolve_due(uow, expense)
             if action != "refresh":
                 await uow.commit()
                 raise ConflictError("Khoản chi đã hết hạn.")
@@ -819,27 +819,25 @@ class ExpenseService:
             if delta
         )
 
-    async def _resolve_due(self, uow, expense, default_action):
+    async def _resolve_due(self, uow, expense):
+        """Auto-confirm a PENDING expense whose review deadline has passed (UC06)."""
         deadline = expense.review_deadline
-        confirm = default_action.value == "CONFIRM"
-        status = ExpenseStatus.CONFIRMED if confirm else ExpenseStatus.CANCELLED
         old_version = expense.version
         if await uow.expenses.update_if_version(
             expense.id,
             old_version,
             expected_statuses=[ExpenseStatus.PENDING],
-            status=status,
+            status=ExpenseStatus.CONFIRMED,
             auto_resolved=True,
-            confirmed_at=deadline if confirm else None,
-            cancelled_at=None if confirm else deadline,
+            confirmed_at=deadline,
+            cancelled_at=None,
             review_deadline=None,
         ):
             for approval in expense.approvals:
                 if approval.expense_version == old_version:
                     approval.expense_version = old_version + 1
             uow.expenses.enqueue(expense)
-            if confirm:
-                await self._post_ledger(uow, expense, deadline)
+            await self._post_ledger(uow, expense, deadline)
 
     async def resolve_room(self, chat_id, *, user_id=None):
         """Recheck candidates under their row lock, committing before notifying Telegram."""
@@ -863,7 +861,7 @@ class ExpenseService:
                     and expense.review_deadline
                     and expense.review_deadline <= now
                 ):
-                    await self._resolve_due(uow, expense, room.review_default_action)
+                    await self._resolve_due(uow, expense)
                     resolved.append((expense.id, users[expense.created_by_member_id]))
             await uow.commit()
             return resolved

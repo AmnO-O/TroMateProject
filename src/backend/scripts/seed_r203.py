@@ -99,8 +99,8 @@ async def cmd_seed(args: argparse.Namespace) -> int:
             room_id = await conn.scalar(
                 text(
                     "INSERT INTO rooms (id, telegram_chat_id, name, plan_type, scans_remaining, "
-                    "review_timeout_minutes, review_default_action) VALUES (gen_random_uuid(), "
-                    ":c, :n, 'FREE', 10, :w, 'CONFIRM') RETURNING id"
+                    "review_timeout_minutes) VALUES (gen_random_uuid(), "
+                    ":c, :n, 'FREE', 10, :w) RETURNING id"
                 ),
                 {"c": args.chat_id, "n": ROOM_NAME, "w": args.window or None},
             )
@@ -109,7 +109,7 @@ async def cmd_seed(args: argparse.Namespace) -> int:
             await conn.execute(
                 text(
                     "UPDATE rooms SET name = :n, plan_type = 'FREE', scans_remaining = 10, "
-                    "review_timeout_minutes = :w, review_default_action = 'CONFIRM' WHERE id = :r"
+                    "review_timeout_minutes = :w WHERE id = :r"
                 ),
                 {"n": ROOM_NAME, "w": args.window or None, "r": room_id},
             )
