@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import time
 import uuid
 from contextlib import suppress
 from dataclasses import replace
@@ -103,6 +104,7 @@ class AiogramEngine(BotEngine):
         # shortcut: in-memory draft store is lost on restart and not shared across workers; upgrade
         # to Redis/DB when running multiple replicas
         self._drafts: dict[uuid.UUID, ExpenseDraft] = {}
+        self._recent_welcomed: dict[tuple[int, int], float] = {}
         self._expense_service = expense_service or ExpenseService(
             extractor=AIExtractionAdapter(
                 api_key=settings.gemini_api_key,
@@ -448,6 +450,64 @@ class AiogramEngine(BotEngine):
             ]
         )
 
+    async def _collect_initial_member_summary(
+        self, event: ChatMemberUpdated
+    ) -> tuple[int, dict[int, str]]:
+        members_by_tg_id: dict[int, str] = {}
+        if event.from_user is not None and not event.from_user.is_bot:
+            members_by_tg_id[event.from_user.id] = event.from_user.full_name
+
+        if event.from_user is not None and hasattr(
+            self._room_settings_service, "get_room_settings"
+        ):
+            with suppress(Exception):
+                overview = await self._room_settings_service.get_room_settings(
+                    event.chat.id, event.from_user.id
+                )
+                for member in getattr(overview, "members", ()):
+                    if getattr(member, "status", None) == MemberStatus.ACTIVE:
+                        members_by_tg_id[member.telegram_user_id] = member.display_name
+
+        with suppress(Exception):
+            admins = await self.bot.get_chat_administrators(event.chat.id)
+            if isinstance(admins, (list, tuple)):
+                for admin in admins:
+                    user = getattr(admin, "user", None)
+                    if user is not None and not user.is_bot:
+                        members_by_tg_id.setdefault(user.id, user.full_name)
+
+        member_count = len(members_by_tg_id)
+        with suppress(Exception):
+            raw_count = await self.bot.get_chat_member_count(event.chat.id)
+            if isinstance(raw_count, int) and raw_count > 0:
+                member_count = max(raw_count - 1, len(members_by_tg_id))
+
+        return member_count, members_by_tg_id
+
+    async def _greet_new_members(
+        self, chat_id: int, chat_title: str, users: list[Any]
+    ) -> None:
+        now = time.monotonic()
+        cutoff = now - 30.0
+        self._recent_welcomed = {
+            key: ts for key, ts in self._recent_welcomed.items() if ts >= cutoff
+        }
+        mentions: list[str] = []
+        for user in users:
+            if user is None or user.is_bot:
+                continue
+            key = (chat_id, user.id)
+            if key in self._recent_welcomed:
+                continue
+            self._recent_welcomed[key] = now
+            mentions.append(f'<a href="tg://user?id={user.id}">{escape(user.full_name)}</a>')
+        if not mentions:
+            return
+        await self.bot.send_message(
+            chat_id,
+            f"👋 Xin chào {', '.join(mentions)} vừa tham gia phòng <b>{escape(chat_title)}</b>!",
+        )
+
     async def _on_my_chat_member(self, event: ChatMemberUpdated) -> None:
         if event.chat.type not in GROUP_CHAT_TYPES:
             return
@@ -468,10 +528,27 @@ class AiogramEngine(BotEngine):
                 username=event.from_user.username,
             )
 
+        member_count, members_by_tg_id = await self._collect_initial_member_summary(event)
+        if member_count >= 10:
+            members_line = f"• Hiện nhóm đang có <b>{member_count} thành viên</b>."
+        elif members_by_tg_id:
+            names = ", ".join(escape(name) for name in members_by_tg_id.values())
+            if member_count > len(members_by_tg_id):
+                members_line = (
+                    f"• Hiện nhóm có <b>{member_count} thành viên</b> "
+                    f"(đã nhận diện: {names}; các bạn còn lại bấm "
+                    "<b>Điểm danh tham gia phòng</b> bên dưới nhé)."
+                )
+            else:
+                members_line = f"• Thành viên hiện có ({len(members_by_tg_id)}): {names}."
+        else:
+            members_line = f"• Hiện nhóm đang có <b>{member_count} thành viên</b>."
+
         welcome_text = (
             f"👋 <b>Chào mừng đến với TroMate!</b>\n"
             f"Phòng <b>{escape(chat_title)}</b> đã được kích hoạt để chia tiền "
-            "& theo dõi công nợ minh bạch.\n\n"
+            "& theo dõi công nợ minh bạch.\n"
+            f"{members_line}\n\n"
             "• Các thành viên hãy nhấn <b>Điểm danh tham gia phòng</b> bên dưới "
             "để bot ghi nhận.\n"
             "• Dùng <code>/new Đi chợ 150k</code> hoặc gửi ảnh hóa đơn kèm chú thích "
@@ -518,13 +595,15 @@ class AiogramEngine(BotEngine):
             "left",
             "kicked",
         }:
+            chat_title = event.chat.title or f"Room {event.chat.id}"
             await self._room_service.register_member(
                 telegram_chat_id=event.chat.id,
-                chat_title=event.chat.title or f"Room {event.chat.id}",
+                chat_title=chat_title,
                 telegram_user_id=user.id,
                 display_name=user.full_name,
                 username=user.username,
             )
+            await self._greet_new_members(event.chat.id, chat_title, [user])
         elif new_status in {"left", "kicked"} and old_status not in {"left", "kicked"}:
             await self._handle_member_left(event.chat.id, user.id, user.full_name)
 
@@ -532,9 +611,8 @@ class AiogramEngine(BotEngine):
         if message.chat.type not in GROUP_CHAT_TYPES or not message.new_chat_members:
             return
         chat_title = message.chat.title or f"Room {message.chat.id}"
-        for user in message.new_chat_members:
-            if user.is_bot:
-                continue
+        human_users = [user for user in message.new_chat_members if not user.is_bot]
+        for user in human_users:
             await self._room_service.register_member(
                 telegram_chat_id=message.chat.id,
                 chat_title=chat_title,
@@ -542,6 +620,7 @@ class AiogramEngine(BotEngine):
                 display_name=user.full_name,
                 username=user.username,
             )
+        await self._greet_new_members(message.chat.id, chat_title, human_users)
 
     async def _on_left_chat_member(self, message: Message) -> None:
         if message.chat.type not in GROUP_CHAT_TYPES or message.left_chat_member is None:

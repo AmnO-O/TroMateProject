@@ -192,6 +192,112 @@ async def test_onboarding_welcome_card_room_join_and_member_leave() -> None:
 
 
 @pytest.mark.asyncio
+async def test_welcome_member_list_threshold_and_new_member_greeting_dedup() -> None:
+    settings = _test_settings()
+    room_service = SimpleNamespace(register_member=AsyncMock())
+    room_settings_service = SimpleNamespace(
+        get_room_settings=AsyncMock(
+            return_value=SimpleNamespace(
+                members=(
+                    SimpleNamespace(
+                        telegram_user_id=1001, display_name="Minh", status=MemberStatus.ACTIVE
+                    ),
+                    SimpleNamespace(
+                        telegram_user_id=1002, display_name="Lan", status=MemberStatus.ACTIVE
+                    ),
+                )
+            )
+        )
+    )
+    engine = AiogramEngine(
+        settings,
+        room_service=room_service,
+        room_settings_service=room_settings_service,
+    )
+    engine.username = "tromate_bot"
+    sent_messages: list[str] = []
+
+    async def fake_send_message(_chat_id, text, **_kwargs):
+        sent_messages.append(text)
+        return SimpleNamespace(message_id=101)
+
+    my_chat_update = Update.model_validate(
+        {
+            "update_id": 200,
+            "my_chat_member": {
+                "chat": {"id": -100888, "type": "supergroup", "title": "Phòng 302"},
+                "from": {"id": 1001, "is_bot": False, "first_name": "Minh"},
+                "date": 1700000100,
+                "old_chat_member": {
+                    "user": {"id": 999, "is_bot": True, "first_name": "TroMate"},
+                    "status": "left",
+                },
+                "new_chat_member": {
+                    "user": {"id": 999, "is_bot": True, "first_name": "TroMate"},
+                    "status": "member",
+                },
+            },
+        },
+        context={"bot": engine.bot},
+    )
+
+    with (
+        patch.object(engine.bot, "send_message", side_effect=fake_send_message),
+        patch.object(engine.bot, "get_chat_administrators", AsyncMock(return_value=[])),
+        patch.object(engine.bot, "get_chat_member_count", AsyncMock(side_effect=[3, 12])),
+    ):
+        await engine.dp.feed_update(engine.bot, my_chat_update)
+        assert "Minh" in sent_messages[0] and "Lan" in sent_messages[0]
+
+        await engine.dp.feed_update(engine.bot, my_chat_update)
+        assert "11 thành viên" in sent_messages[1]
+        assert "Lan" not in sent_messages[1]
+
+        new_member_msg = Update.model_validate(
+            {
+                "update_id": 201,
+                "message": {
+                    "message_id": 102,
+                    "date": 1700000101,
+                    "chat": {"id": -100888, "type": "supergroup", "title": "Phòng 302"},
+                    "from": {"id": 1001, "is_bot": False, "first_name": "Minh"},
+                    "new_chat_members": [
+                        {"id": 1003, "is_bot": False, "first_name": "An"}
+                    ],
+                },
+            },
+            context={"bot": engine.bot},
+        )
+        chat_member_join = Update.model_validate(
+            {
+                "update_id": 202,
+                "chat_member": {
+                    "chat": {"id": -100888, "type": "supergroup", "title": "Phòng 302"},
+                    "from": {"id": 1001, "is_bot": False, "first_name": "Minh"},
+                    "date": 1700000101,
+                    "old_chat_member": {
+                        "user": {"id": 1003, "is_bot": False, "first_name": "An"},
+                        "status": "left",
+                    },
+                    "new_chat_member": {
+                        "user": {"id": 1003, "is_bot": False, "first_name": "An"},
+                        "status": "member",
+                    },
+                },
+            },
+            context={"bot": engine.bot},
+        )
+        await engine.dp.feed_update(engine.bot, new_member_msg)
+        await engine.dp.feed_update(engine.bot, chat_member_join)
+        assert len(sent_messages) == 3
+        assert "Xin chào" in sent_messages[2]
+        assert "An" in sent_messages[2]
+        assert "vừa tham gia" in sent_messages[2]
+
+    await engine.bot.session.close()
+
+
+@pytest.mark.asyncio
 async def test_new_photo_receipt_success_unreadable_and_quota_exhausted() -> None:
     settings = _test_settings()
     room_service = SimpleNamespace(register_member=AsyncMock())

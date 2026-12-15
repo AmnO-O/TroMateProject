@@ -11,9 +11,11 @@
 | Hạng mục | Lệnh thực thi | Kết quả | Thời gian | Ghi chú |
 |---|---|---|---|---|
 | Lint (`ruff`) | `uv --directory src/backend run ruff check .` | **PASS** (0 lỗi) | 0.39s | Sạch toàn bộ `src/backend` |
-| Unit & E2E (không DB) | `uv --directory src/backend run --extra all pytest tests --ignore=tests/db -v` | **303 passed, 2 skipped** | 44.63s | 2 test skip có chủ đích (`test_gemini_vs_fallback_benchmark`, `review_window_max_minutes-43200`) |
+| Unit & E2E (không DB) | `uv --directory src/backend run --extra all pytest tests --ignore=tests/db -v` | **304 passed, 2 skipped** | ~45s | 2 test skip có chủ đích (`test_gemini_vs_fallback_benchmark` khi chưa set `RUN_LIVE_GEMINI=1`, `review_window_max_minutes-43200`) |
+| Live Gemini API | `RUN_LIVE_GEMINI=1` benchmark + `ImageOCRAdapter` trên 3 ảnh thật (`src/ocr-spike/data/real/images/`) | **PASS** | ~32s | Benchmark 4/4 câu qua `gemini` (tb 3.15s); `receipt_real_01.jpg`, `meter_real_01.jpg`, `bill_real_01.jpg` đều trả `OK` |
 | PostgreSQL Integration (`tests/db`) | `uv --directory src/backend run --extra all pytest tests/db -v` | **63 passed** | 778.86s | Chạy trên nhánh DB test (`TEST_DATABASE_URL` Neon), gồm `test_bills_drafts_db.py` (3/3 pass) |
 | Migration `neondb` | `uv --directory src/backend run alembic upgrade head` | **PASS** (`uc05soloshare -> 20261214core`) | 15s | Xác nhận lại qua `scripts/check_db.py`: `Alembic revision: 20261214core` |
+| Live Webhook & Server (`uvicorn` + `cloudflared`) | `uvicorn app.main:app` + `cloudflared` tunnel + Telegram webhook | **PASS** | — | `/health` `200 OK`, `/miniapp` `200 OK`, `@test3011namkiet_bot` nhận `my_chat_member` & `new_chat_members` thật |
 
 ---
 
@@ -53,12 +55,12 @@
 
 ---
 
-## 3. Các hạng mục chưa kiểm thử live / ngoài phạm vi đợt này
+## 3. Các hạng mục còn lại ngoài phạm vi đợt này
 
-1. **Dịch vụ ngoài thật (Live integration):**
-   - Chưa chạy bot webhook thật qua Telegram + tunnel (`PUBLIC_BASE_URL`) để test `/new` ảnh, onboard `my_chat_member`, `/debts`, `/window` trên group thật.
-   - Chưa chạy test benchmark gọi **Gemini API thật** (`test_gemini_vs_fallback_benchmark` đang skip) và **Cloudflare R2 thật** với ảnh thực tế.
-   - Chưa chạy kiểm tra nền `uvicorn` ngoài môi trường `test` cho background scheduler loop và chưa chạy `scripts/create_operator.py` trên `neondb`.
+1. **Dịch vụ ngoài & thao tác thủ công còn lại:**
+   - Chưa test toàn bộ lệnh bot nâng cao trên group thật (`/new` ảnh hóa đơn, `/debts`, `/window`, bình chọn chéo giữa nhiều nick thật).
+   - Chưa test **Cloudflare R2 thật** (`.env` hiện dùng `IMAGE_STORAGE_BACKEND=local`, chưa cấu hình R2 keys).
+   - Chưa chạy `scripts/create_operator.py` để tạo tài khoản operator thật trên `neondb`.
    - Chưa quét thử mã VietQR tạo ra bằng app ngân hàng Việt Nam thực tế.
 2. **Frontend (chưa triển khai trong đợt kiểm thử backend này):**
    - Telegram Mini App (React + Vite + Tailwind theo `docs/analysis-and-design/TroMate_UI_Design_System.md`, thay `src/backend/app/web/miniapp.html`).
