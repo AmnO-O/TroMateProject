@@ -65,7 +65,7 @@ def extract_room_chat_id(session: ValidatedInitData) -> int | None:
     try:
         if param.startswith("room_"):
             return int(param.removeprefix("room_"))
-        if param.startswith(("expense_", "draft_")):
+        if param.startswith(("expense_", "draft_", "pay_")):
             return int(param.split("_")[2])
     except (IndexError, ValueError):
         return None

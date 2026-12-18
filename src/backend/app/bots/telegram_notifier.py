@@ -258,7 +258,6 @@ class TelegramSchedulerNotifier:
             f"{prefix} <b>Nhắc thanh toán công nợ phòng {escape(room.name)}</b>",
             f"Chào {member_tag}, bạn đang có số dư cần trả là <b>{format_vnd(owed)}</b>.",
         ]
-        has_any_bank = any(t.recipient_has_bank_account for t in transfers)
         if transfers:
             lines.append("Gợi ý chuyển khoản:")
             for t in transfers:
@@ -267,20 +266,31 @@ class TelegramSchedulerNotifier:
                     f"• {escape(t.from_name)} → {escape(t.to_name)}: "
                     f"<b>{format_vnd(t.amount)}</b>{suffix}"
                 )
-        if has_any_bank:
+        first_bank_transfer = next(
+            (t for t in transfers if t.recipient_has_bank_account), None
+        )
+        if first_bank_transfer is not None:
             lines.append("Mở Mini App để quét mã VietQR và xác nhận thanh toán nhanh nhé.")
-            btn_label = "💳 Thanh toán VietQR"
+            to_id = first_bank_transfer.to_member_id
+            target_id = getattr(to_id, "hex", str(to_id))
+            username = self._resolve_username() or "your_bot"
+            pay_url = f"https://t.me/{username}?startapp=pay_{target_id}_{room.telegram_chat_id}"
+            reply_markup = InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="💳 Thanh toán VietQR", url=pay_url)]]
+            )
         else:
             lines.append(
                 "⚠️ Hiện chưa có thông tin ngân hàng của người nhận. "
                 "Vui lòng hỏi trực tiếp người nhận hoặc xem số dư phòng trong Mini App."
             )
-            btn_label = "📱 Xem số dư phòng"
+            reply_markup = self._miniapp_keyboard(
+                room.telegram_chat_id, label="📱 Xem số dư phòng"
+            )
         await self._send_dm_or_group_fallback(
             member=member,
             chat_id=room.telegram_chat_id,
             text="\n".join(lines),
-            reply_markup=self._miniapp_keyboard(room.telegram_chat_id, label=btn_label),
+            reply_markup=reply_markup,
         )
 
     async def notify_payment_confirm_reminder(

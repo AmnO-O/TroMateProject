@@ -21,15 +21,10 @@ class Transfer[K: Hashable]:
     amount: int
 
 
-def simplify_debts[K: Hashable](balances: Mapping[K, int]) -> list[Transfer[K]]:
-    """Greedy minimum cash flow: settle the largest debtor against the largest creditor.
+_EXACT_SOLVER_LIMIT = 15
 
-    Every step clears at least one member, so ``n`` members with a non-zero balance need at
-    most ``n - 1`` transfers. Ties are broken by the order of ``balances`` so the same input
-    always yields the same suggestion. Balances are expected to sum to zero (the ledger is
-    double-entry); if they do not, the unmatched remainder is simply left out.
-    """
 
+def _greedy_simplify[K: Hashable](balances: Mapping[K, int]) -> list[Transfer[K]]:
     order = {key: index for index, key in enumerate(balances)}
     debtors = [[-amount, key] for key, amount in balances.items() if amount < 0]
     creditors = [[amount, key] for key, amount in balances.items() if amount > 0]
@@ -50,4 +45,52 @@ def simplify_debts[K: Hashable](balances: Mapping[K, int]) -> list[Transfer[K]]:
             debtors.pop(0)
         if creditor[0] == 0:
             creditors.pop(0)
+    return transfers
+
+
+def simplify_debts[K: Hashable](balances: Mapping[K, int]) -> list[Transfer[K]]:
+    """Minimum-transfer debt simplification (exact zero-sum subset DP for n <= 15, greedy above).
+
+    Balances are expected to sum to zero (double-entry ledger); non-zero-sum inputs or
+    rooms with more than 15 non-zero balances fall back to greedy largest-first matching.
+    """
+
+    items = [(key, amount) for key, amount in balances.items() if amount != 0]
+    n = len(items)
+    if n <= 1:
+        return []
+    if n > _EXACT_SOLVER_LIMIT or sum(amount for _, amount in items) != 0:
+        return _greedy_simplify(balances)
+
+    full_mask = (1 << n) - 1
+    subset_sum = [0] * (1 << n)
+    for mask in range(1, 1 << n):
+        lsb = mask & -mask
+        subset_sum[mask] = subset_sum[mask ^ lsb] + items[lsb.bit_length() - 1][1]
+
+    zero_masks = [m for m in range(1, 1 << n) if subset_sum[m] == 0]
+    by_lsb: list[list[int]] = [[] for _ in range(n)]
+    for z in zero_masks:
+        by_lsb[(z & -z).bit_length() - 1].append(z)
+
+    best = [0] * (1 << n)
+    choice = [0] * (1 << n)
+    for mask in zero_masks:
+        best[mask] = 1
+        choice[mask] = mask
+        lsb_idx = (mask & -mask).bit_length() - 1
+        for z in by_lsb[lsb_idx]:
+            if z < mask and (z & mask) == z:
+                rem = mask ^ z
+                if best[rem] + 1 > best[mask]:
+                    best[mask] = best[rem] + 1
+                    choice[mask] = z
+
+    transfers: list[Transfer[K]] = []
+    cur = full_mask
+    while cur:
+        z = choice[cur]
+        sub_balances = {items[i][0]: items[i][1] for i in range(n) if (z >> i) & 1}
+        transfers.extend(_greedy_simplify(sub_balances))
+        cur ^= z
     return transfers

@@ -28,6 +28,7 @@ from app.db.models.expense_model import Expense
 from app.main import create_app
 from app.repositories.scheduler_repository import SchedulerRepository
 from app.services.balance_service import SuggestedTransfer
+from app.services.debt_engine import simplify_debts
 from app.services.errors import ConflictError
 from app.services.room_service import RoomService
 from app.services.room_settings_service import (
@@ -36,6 +37,7 @@ from app.services.room_settings_service import (
     WindowChangeRequestSummary,
 )
 from app.services.settlement_service import SettlementService
+from app.services.split_math import compute_equal_shares
 
 
 def _test_settings() -> Settings:
@@ -474,3 +476,58 @@ def test_parse_multipart_message_handles_non_ascii_content_type() -> None:
         body, f"multipart/form-data; boundary={boundary}; note=tiếng-việt"
     )
     assert msg.is_multipart()
+
+
+def test_r5_simplify_debts_finds_minimum_3_transfers() -> None:
+    transfers = simplify_debts({"C1": 600, "C2": 500, "C3": 400, "D1": -900, "D2": -600})
+    assert len(transfers) == 3
+    by_pair = {(t.debtor, t.creditor): t.amount for t in transfers}
+    assert by_pair == {("D2", "C1"): 600, ("D1", "C2"): 500, ("D1", "C3"): 400}
+
+
+def test_s12_remainder_goes_to_first_listed_participant_when_payer_absent() -> None:
+    zed_id = uuid.uuid4()
+    an_id = uuid.uuid4()
+    payer_id = uuid.uuid4()
+    shares = compute_equal_shares(101, [zed_id, an_id], payer_member_id=payer_id)
+    assert shares == {zed_id: 51, an_id: 50}
+
+
+@pytest.mark.asyncio
+async def test_s8_pay_deep_link_parsed_and_emitted_in_reminder() -> None:
+    target_id = uuid.uuid4()
+    session = SimpleNamespace(chat=None, start_param=f"pay_{target_id.hex}_-100555")
+    assert miniapp_deps.extract_room_chat_id(session) == -100555  # type: ignore[arg-type]
+
+    bot = MagicMock()
+    sent: list[tuple[int, str, object]] = []
+
+    async def fake_send(chat_id, text, reply_markup=None):
+        sent.append((chat_id, text, reply_markup))
+
+    bot.send_message = AsyncMock(side_effect=fake_send)
+    notifier = TelegramSchedulerNotifier(bot=bot, username="tromate_bot")
+    room = SimpleNamespace(telegram_chat_id=-100555, name="Phòng 401")
+    debtor = SimpleNamespace(
+        id=uuid.uuid4(),
+        user=SimpleNamespace(telegram_user_id=5551, display_name="Hùng"),
+    )
+    await notifier.notify_debt_reminder(
+        room=room,
+        member=debtor,
+        stage=1,
+        net_balance=-150000,
+        transfers=(
+            SuggestedTransfer(
+                from_member_id=debtor.id,
+                from_name="Hùng",
+                to_member_id=target_id,
+                to_name="An",
+                amount=150000,
+                recipient_has_bank_account=True,
+            ),
+        ),
+    )
+    btn = sent[0][2].inline_keyboard[0][0]
+    assert btn.text == "💳 Thanh toán VietQR"
+    assert btn.url == f"https://t.me/tromate_bot?startapp=pay_{target_id.hex}_-100555"

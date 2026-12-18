@@ -52,6 +52,7 @@ from app.services.errors import ConflictError, NotFoundError, PermissionDeniedEr
 from app.services.expense_parser import ExpenseParser
 from app.services.expense_service import resolve_auto_confirm_window
 from app.services.room_service import RoomService
+from app.services.split_math import compute_custom_ratio_shares, compute_equal_shares
 
 FREE_MONTHLY_SCAN_QUOTA = 10
 FREE_HISTORY_DAYS = 30
@@ -469,14 +470,6 @@ class BillAndDraftService:
         if not active_members:
             raise ValidationError("Phòng trọ phải có ít nhất một thành viên đang hoạt động.")
 
-        def _absorber(candidates: Sequence[uuid.UUID]) -> uuid.UUID:
-            if payer_member_id in candidates:
-                return payer_member_id
-            return min(
-                candidates,
-                key=lambda mid: (active_members[mid].user.display_name.casefold(), str(mid)),
-            )
-
         if split_type == SplitType.EQUAL:
             if shares:
                 targets = list(dict.fromkeys(shares.keys()))
@@ -488,16 +481,12 @@ class BillAndDraftService:
                 raise ValidationError(
                     "Thành viên tham gia phải là thành viên đang hoạt động của phòng."
                 )
-            base, remainder = divmod(total_amount, len(targets))
-            if base <= 0:
-                raise ValidationError("Phần chia của mỗi người phải ít nhất 1đ.")
-            absorber = _absorber(targets)
+            computed = compute_equal_shares(
+                total_amount, targets, payer_member_id=payer_member_id
+            )
             return [
-                ExpenseSplit(
-                    member_id=mid,
-                    share_amount=base + (remainder if mid == absorber else 0),
-                )
-                for mid in targets
+                ExpenseSplit(member_id=mid, share_amount=amt)
+                for mid, amt in computed.items()
             ]
 
         if not shares:
@@ -516,24 +505,16 @@ class BillAndDraftService:
             ]
 
         if split_type == SplitType.CUSTOM_RATIO:
-            if min(shares.values()) <= 0 or sum(shares.values()) != 10_000:
-                raise ValidationError("Tổng tỷ lệ phải bằng 100%.")
-            targets = list(shares.keys())
-            absorber = _absorber(targets)
-            computed = {
-                mid: (total_amount * ratio + 5000) // 10_000
-                for mid, ratio in shares.items()
-            }
-            computed[absorber] += total_amount - sum(computed.values())
-            if min(computed.values()) <= 0 or sum(computed.values()) != total_amount:
-                raise ValidationError("Tổng các phần chia dương phải bằng tổng tiền.")
+            computed = compute_custom_ratio_shares(
+                total_amount, shares, payer_member_id=payer_member_id
+            )
             return [
                 ExpenseSplit(
                     member_id=mid,
                     share_amount=computed[mid],
                     share_ratio=Decimal(shares[mid]) / 100,
                 )
-                for mid in targets
+                for mid in shares
             ]
 
         raise ValidationError(f"Kiểu chia tiền không hợp lệ: {split_type}.")

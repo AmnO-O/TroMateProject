@@ -28,6 +28,7 @@ from app.services.errors import ConflictError, NotFoundError, PermissionDeniedEr
 from app.services.expense_parser import ExpenseParser, MemberContext
 from app.services.room_service import RoomService
 from app.services.scheduler_service import SchedulerService
+from app.services.split_math import compute_custom_ratio_shares, compute_equal_shares
 
 REASON_LABELS = {
     "WRONG_AMOUNT": "Sai số tiền",
@@ -574,23 +575,17 @@ class ExpenseService:
             if not category or category.room_id != room.id or category.is_archived:
                 raise ValidationError("Danh mục không hợp lệ.")
             shares = dict(edit.shares)
-            first = (
-                edit.payer_id
-                if edit.payer_id in shares
-                else min(shares, key=lambda k: (members[k].display_name.casefold(), k))
-            )
             ratios = {}
             if edit.split_type == SplitType.EQUAL:
-                share, remainder = divmod(edit.total_amount, len(shares))
-                shares = dict.fromkeys(shares, share)
-                shares[first] += remainder
+                shares = compute_equal_shares(
+                    edit.total_amount, list(shares.keys()), payer_member_id=edit.payer_id
+                )
             elif edit.split_type == SplitType.CUSTOM_RATIO:
                 # The form sends hundredths of a percent to avoid binary float rounding.
-                if min(shares.values()) <= 0 or sum(shares.values()) != 10_000:
-                    raise ValidationError("Tổng tỷ lệ phải bằng 100%.")
                 ratios = {k: Decimal(v) / 100 for k, v in shares.items()}
-                shares = {k: (edit.total_amount * v + 5000) // 10000 for k, v in shares.items()}
-                shares[first] += edit.total_amount - sum(shares.values())
+                shares = compute_custom_ratio_shares(
+                    edit.total_amount, shares, payer_member_id=edit.payer_id
+                )
             if min(shares.values()) <= 0 or sum(shares.values()) != edit.total_amount:
                 raise ValidationError("Tổng các phần chia dương phải bằng tổng tiền.")
             window = (
