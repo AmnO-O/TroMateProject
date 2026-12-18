@@ -218,7 +218,10 @@ async def test_retry_after_confirmation_does_not_post_ledger_twice(uow_factory, 
         assert len(await uow.ledger.list_by_expense(expense.id)) == 3
 
 
-async def test_dispute_reminders_repeat_until_cancel(uow_factory, session_factory):
+@pytest.mark.parametrize("stop_action", ["cancel", "edit"])
+async def test_dispute_reminders_repeat_until_creator_acts(
+    uow_factory, session_factory, stop_action
+):
     room = await make_room(uow_factory)
     expense = await make_expense(uow_factory, room)
     # SCRUM-138: the reminder interval comes from settings (test env: 10 minutes).
@@ -254,11 +257,90 @@ async def test_dispute_reminders_repeat_until_cancel(uow_factory, session_factor
     await make_reminder_due()
     assert await service.deliver_next(deliver)
     assert sent.count(("reminder", 1)) == 2
-    await service.review(**args, telegram_user_id=1, version=disputed.version, action="cancel")
+    assert (
+        await service.review(**args, telegram_user_id=1, version=disputed.version, action="refresh")
+    ).status == "DISPUTED"
+    kwargs = {}
+    if stop_action == "edit":
+        kwargs["edit"] = ExpenseEdit(
+            "Updated groceries",
+            expense.total_amount,
+            expense.category_id,
+            room.rep.member_id,
+            {s.member_id: s.share_amount for s in expense.splits},
+            SplitType.EQUAL,
+        )
+    stopped = await service.review(
+        **args, telegram_user_id=1, version=disputed.version, action=stop_action, **kwargs
+    )
+    assert stopped.status == ("CANCELLED" if stop_action == "cancel" else "PENDING")
     await make_reminder_due()
     while await service.deliver_next(deliver):
         pass
     assert sent.count(("reminder", 1)) == 2
+
+
+@pytest.mark.parametrize("status", ["PENDING", "DISPUTED", "CONFIRMED", "CANCELLED"])
+async def test_review_role_permissions_and_forged_actions(uow_factory, status):
+    await make_room(uow_factory)
+    await RoomService(uow_factory).register_member(
+        telegram_chat_id=CHAT_ID, chat_title="P302", telegram_user_id=4, display_name="An"
+    )
+    service = ExpenseService(uow_factory=uow_factory)
+    draft = await service.prepare_expense_draft(
+        telegram_chat_id=CHAT_ID,
+        chat_title="P302",
+        telegram_user_id=1,
+        sender_display_name="Hao",
+        sender_username=None,
+        text="Lunch 300k chia Lan, Minh",
+    )
+    created = await service.share_expense_draft(draft)
+    args = dict(expense_id=created.expense_id, telegram_chat_id=CHAT_ID)
+    current = await service.review(**args, telegram_user_id=1, version=1, action="refresh")
+    if status == "DISPUTED":
+        current = await service.review(
+            **args,
+            telegram_user_id=2,
+            version=current.version,
+            action="reject",
+            reason=RejectionReason.WRONG_AMOUNT,
+        )
+    elif status == "CANCELLED":
+        current = await service.review(
+            **args, telegram_user_id=1, version=current.version, action="cancel"
+        )
+    elif status == "CONFIRMED":
+        for user in (2, 3):
+            current = await service.review(
+                **args, telegram_user_id=user, version=current.version, action="agree"
+            )
+    args["version"] = current.version
+    active = status in {"PENDING", "DISPUTED"}
+    for user in (1, 2, 4):
+        view = await service.review(**args, telegram_user_id=user, action="refresh")
+        assert view.status == status
+        assert (view.can_edit, view.can_cancel, view.can_vote, view.can_add_reason) == (
+            active and user == 1,
+            active and user == 1,
+            status == "PENDING" and user == 2,
+            status == "DISPUTED" and user == 2,
+        )
+    for action in ("agree", "reject", "edit", "cancel", "addreason"):
+        with pytest.raises(PermissionDeniedError):
+            await service.review(**args, telegram_user_id=4, action=action)
+    if active:
+        for action in ("agree", "reject"):
+            with pytest.raises(PermissionDeniedError, match="đã được ghi nhận đồng ý"):
+                await service.review(**args, telegram_user_id=1, action=action)
+        for action in ("edit", "cancel"):
+            with pytest.raises(PermissionDeniedError):
+                await service.review(**args, telegram_user_id=2, action=action)
+    else:
+        with pytest.raises(ConflictError):
+            await service.review(**args, telegram_user_id=2, action="agree")
+    latest = await service.review(**args, telegram_user_id=1, action="refresh")
+    assert latest.version == current.version and latest.status == status
 
 
 async def test_edit_notifies_added_and_removed_members_and_blocks_old_vote(

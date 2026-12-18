@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from alembic.config import Config
+from dotenv import dotenv_values
 from sqlalchemy import pool, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -29,7 +30,9 @@ from app.db.session import build_async_url, create_session_factory
 from app.db.unit_of_work import UnitOfWork
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", dotenv_values(BACKEND_DIR / ".env").get("TEST_DATABASE_URL") or ""
+).strip()
 
 pytestmark = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL is not set")
 
