@@ -37,10 +37,10 @@
 
 | STT | Description | Due Date | Responsibility |
 |---|---|---|---|
-| 1 | Define PA5 Implementation & Test Scope Matrix (SCRUM-146) | 12/12 | HCTon |
-| 2 | Implement UC04 Landlord Invoice Breakdown & Fix UC05 Forms (SCRUM-149) | 12/12 | HCTon |
-| 3 | Implement UC10 Debt Reminder Copy & VietQR Action Button | 12/12 | PHNam |
-| 4 | Upgrade Mini App UC11 3-Tab Dashboard Aligned with Figma | 12/12 | PHNam |
-| 5 | Prepare Wave 1-3 Backend Architecture & DB Schema Expansion | 13/12 | NGHao, TVNKiet |
-| 6 | Audit Test Coverage & Prepare Automated Testing Strategy | 13/12 | CQHung |
-| 7 | Prepare Weekly Report for Week 10 (SCRUM-164) | 13/12 | PHNam |
+| 1 | Freeze PA5 MVP scope & implementation matrix (SCRUM-146) | 15/12 | HCTon |
+| 2 | Implement UC04 landlord invoice breakdown and review (SCRUM-149) | 22/12 | HCTon |
+| 3 | Implement UC10 reminder copy and VietQR action button (SCRUM-152) | 23/12 | PHNam |
+| 4 | Complete UC11 Mini App room overview and expense-history screens (SCRUM-153) | 24/12 | PHNam |
+| 5 | Prepare Wave 1-3 Backend Architecture & DB Schema Expansion | 14/12 | NGHao, TVNKiet |
+| 6 | Reconcile PA4 defects DEF-01 to DEF-04 against Use Case Spec v3.0 (SCRUM-161) | 18/12 | CQHung |
+| 7 | Prepare final weekly reports W09-W12 for PA5 (SCRUM-164) | 20/12 | PHNam |
