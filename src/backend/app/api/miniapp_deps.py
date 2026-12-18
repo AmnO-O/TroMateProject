@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import email.parser
+import email.policy
+from email.message import Message
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -150,3 +153,21 @@ async def read_request_body_limited(request: Request, max_bytes: int) -> bytes:
             )
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def parse_multipart_message(raw_body: bytes, content_type: str) -> Message:
+    """Parse a multipart/form-data body tolerating non-ASCII header characters."""
+
+    raw_msg = (
+        b"Content-Type: "
+        + content_type.encode("latin-1", errors="ignore")
+        + b"\r\nMIME-Version: 1.0\r\n\r\n"
+        + raw_body
+    )
+    msg = email.parser.BytesParser(policy=email.policy.default).parsebytes(raw_msg)
+    if not msg.is_multipart():
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_MULTIPART", "message": "Malformed multipart/form-data body"},
+        )
+    return msg

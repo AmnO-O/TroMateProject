@@ -168,6 +168,19 @@ class SchedulerRepository(BaseRepository):
         """Claim due ``PENDING`` jobs or stale ``RUNNING`` jobs using ``FOR UPDATE SKIP LOCKED``."""
 
         stale_before = now - lease_timeout
+        await self._session.execute(
+            update(ScheduledJob)
+            .where(
+                ScheduledJob.status == ScheduledJobStatus.RUNNING,
+                ScheduledJob.locked_at <= stale_before,
+                ScheduledJob.attempts >= max_attempts,
+            )
+            .values(
+                status=ScheduledJobStatus.FAILED,
+                locked_at=None,
+                last_error="Lease expired after max attempts",
+            )
+        )
         stmt = (
             select(ScheduledJob)
             .where(

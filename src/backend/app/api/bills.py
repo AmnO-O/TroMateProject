@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import email.parser
-import email.policy
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -105,18 +103,7 @@ async def _parse_multipart_upload(request: Request) -> tuple[bytes, str, dict[st
             },
         )
     body = await miniapp_deps.read_request_body_limited(request, _MAX_MULTIPART_BYTES)
-    raw_msg = (
-        b"Content-Type: "
-        + content_type.encode("latin-1", errors="ignore")
-        + b"\r\nMIME-Version: 1.0\r\n\r\n"
-        + body
-    )
-    msg = email.parser.BytesParser(policy=email.policy.default).parsebytes(raw_msg)
-    if not msg.is_multipart():
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "INVALID_MULTIPART", "message": "Malformed multipart/form-data body"},
-        )
+    msg = miniapp_deps.parse_multipart_message(body, content_type)
 
     image_bytes: bytes | None = None
     image_mime = "application/octet-stream"

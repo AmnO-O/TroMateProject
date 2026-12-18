@@ -695,7 +695,10 @@ class RoomSettingsService:
                 if opened_vote is not None
                 else None
             )
-            await uow.commit()
+            try:
+                await uow.commit()
+            except IntegrityError as exc:
+                raise ConflictError("Phòng đang có cuộc bỏ phiếu chưa kết thúc.") from exc
             return ChangeRequestResult(request=req_summary, opened_vote=vote_summary)
 
     async def expire_change_request(
@@ -1006,16 +1009,19 @@ class RoomSettingsService:
         req.closed_at = now
         period = self._durations.change_request_vote_period
         voting_period_minutes = max(1, int(period.total_seconds() // 60))
-        return await repo.add_vote(
-            WindowVote(
-                room_id=room.id,
-                opened_by_member_id=req.requested_by_member_id,
-                source="CHANGE_REQUEST",
-                voting_period_minutes=voting_period_minutes,
-                status=WindowVoteStatus.OPEN,
-                ends_at=now + period,
+        try:
+            return await repo.add_vote(
+                WindowVote(
+                    room_id=room.id,
+                    opened_by_member_id=req.requested_by_member_id,
+                    source="CHANGE_REQUEST",
+                    voting_period_minutes=voting_period_minutes,
+                    status=WindowVoteStatus.OPEN,
+                    ends_at=now + period,
+                )
             )
-        )
+        except IntegrityError as exc:
+            raise ConflictError("Phòng đang có cuộc bỏ phiếu chưa kết thúc.") from exc
 
     async def _build_vote_summary(
         self,

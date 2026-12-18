@@ -3,8 +3,6 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from email.parser import BytesParser
-from email.policy import default as email_policy
 from typing import Any
 from uuid import UUID
 
@@ -185,15 +183,7 @@ async def _extract_proof_from_request(request: Request) -> tuple[bytes | None, s
     lower_ct = content_type.lower()
 
     if lower_ct.startswith("multipart/form-data"):
-        raw_message = (
-            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1")
-            + raw_body
-        )
-        msg = BytesParser(policy=email_policy).parsebytes(raw_message)
-        if not msg.is_multipart():
-            raise HTTPException(
-                422, {"code": "INVALID_INPUT", "message": "Dữ liệu multipart không hợp lệ."}
-            )
+        msg = miniapp_deps.parse_multipart_message(raw_body, content_type)
         for part in msg.iter_parts():
             field_name = part.get_param("name", header="content-disposition")
             filename = part.get_filename()

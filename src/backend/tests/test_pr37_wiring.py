@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from aiogram.types import Update
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from starlette.requests import Request
 
 from app.api import miniapp_deps
@@ -15,11 +16,26 @@ from app.bots.aiogram_bot import AiogramEngine
 from app.bots.telegram_notifier import TelegramSchedulerNotifier
 from app.core.config import Settings
 from app.core.operator_auth import OperatorTokenError, verify_operator_token
-from app.db.enums import MemberRole, PlanType, WindowRequestStatus
+from app.db.enums import (
+    MemberRole,
+    MemberStatus,
+    PaymentStatus,
+    PlanType,
+    ScheduledJobStatus,
+    WindowRequestStatus,
+)
 from app.db.models.expense_model import Expense
 from app.main import create_app
+from app.repositories.scheduler_repository import SchedulerRepository
 from app.services.balance_service import SuggestedTransfer
-from app.services.room_settings_service import RoomSettingsOverview, WindowChangeRequestSummary
+from app.services.errors import ConflictError
+from app.services.room_service import RoomService
+from app.services.room_settings_service import (
+    RoomSettingsOverview,
+    RoomSettingsService,
+    WindowChangeRequestSummary,
+)
+from app.services.settlement_service import SettlementService
 
 
 def _test_settings() -> Settings:
@@ -262,3 +278,199 @@ async def test_a1_debt_reminder_fallback_when_no_bank_account() -> None:
     assert len(sent) == 1
     assert "chưa có STK ngân hàng" in sent[0][1]
     assert sent[0][2].inline_keyboard[0][0].text == "📱 Xem số dư phòng"
+
+
+@pytest.mark.asyncio
+async def test_c5_register_member_reactivates_left_pending_settlement() -> None:
+    now = datetime.now(UTC)
+    user = SimpleNamespace(telegram_user_id=777, username="lan", display_name="Lan")
+    member = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        role=MemberRole.MEMBER,
+        status=MemberStatus.LEFT_PENDING_SETTLEMENT,
+        left_at=now - timedelta(days=1),
+        user=user,
+    )
+    room = SimpleNamespace(id=uuid.uuid4(), members=[member])
+    fake_uow = MagicMock()
+    fake_uow.rooms = SimpleNamespace(get_room_by_chat_id=AsyncMock(return_value=room))
+    fake_uow.commit = AsyncMock()
+    fake_uow.__aenter__ = AsyncMock(return_value=fake_uow)
+    fake_uow.__aexit__ = AsyncMock(return_value=None)
+
+    service = RoomService(uow_factory=lambda: fake_uow)
+    # Non-reactivating lookup keeps LEFT_PENDING_SETTLEMENT
+    await service.ensure_room_and_member_in_uow(
+        fake_uow,
+        telegram_chat_id=-1001,
+        chat_title="Phòng",
+        telegram_user_id=777,
+        display_name="Lan",
+        username="lan",
+        reactivate=False,
+    )
+    assert member.status == MemberStatus.LEFT_PENDING_SETTLEMENT
+
+    # Explicit rejoin reactivates member and clears left_at
+    await service.register_member(
+        telegram_chat_id=-1001,
+        chat_title="Phòng",
+        telegram_user_id=777,
+        display_name="Lan",
+        username="lan",
+    )
+    assert member.status == MemberStatus.ACTIVE
+    assert member.left_at is None
+
+
+@pytest.mark.asyncio
+async def test_c7_cancel_payment_report_syncs_debt_timers() -> None:
+    room_id = uuid.uuid4()
+    payer_id = uuid.uuid4()
+    recipient_id = uuid.uuid4()
+    payer = SimpleNamespace(
+        id=payer_id,
+        user_id=uuid.uuid4(),
+        status=MemberStatus.ACTIVE,
+        debt_since=None,
+        debt_reminder_stage=0,
+        user=SimpleNamespace(telegram_user_id=101, display_name="Lan"),
+    )
+    recipient = SimpleNamespace(
+        id=recipient_id,
+        user_id=uuid.uuid4(),
+        status=MemberStatus.ACTIVE,
+        debt_since=None,
+        debt_reminder_stage=0,
+        user=SimpleNamespace(telegram_user_id=102, display_name="An"),
+    )
+    room = SimpleNamespace(
+        id=room_id, telegram_chat_id=-1001, name="Phòng", members=[payer, recipient]
+    )
+    payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        room_id=room_id,
+        payer_member_id=payer_id,
+        recipient_member_id=recipient_id,
+        amount=100_000,
+        status=PaymentStatus.PAID,
+        bank_account_id=None,
+        vietqr_payload="000201010212",
+        reference_code="TM-1",
+        proof_attachment_id=None,
+        transaction_ref=None,
+        dispute_note=None,
+        paid_at=datetime.now(UTC),
+        received_at=None,
+        cancelled_at=None,
+        cancelled_by_member_id=None,
+        created_at=datetime.now(UTC),
+    )
+
+    fake_uow = MagicMock()
+    fake_uow.scheduler = None
+    fake_uow._session = None
+    fake_uow.session = None
+    del fake_uow._require_session
+    fake_uow.rooms = SimpleNamespace(get_room=AsyncMock(return_value=room))
+    fake_uow.ledger = SimpleNamespace(
+        net_balances=AsyncMock(return_value={payer_id: -100_000, recipient_id: 100_000})
+    )
+    fake_uow.payments = SimpleNamespace(list_in_flight_payments_for_room=AsyncMock(return_value=[]))
+    fake_uow.flush = AsyncMock()
+    fake_uow.commit = AsyncMock()
+    fake_uow.__aenter__ = AsyncMock(return_value=fake_uow)
+    fake_uow.__aexit__ = AsyncMock(return_value=None)
+
+    fake_repo = SimpleNamespace(
+        get_payment=AsyncMock(return_value=payment),
+        list_bank_accounts_by_user=AsyncMock(return_value=[]),
+    )
+    service = SettlementService(uow_factory=lambda: fake_uow)
+    with (
+        patch(
+            "app.services.settlement_service._load_room_and_member",
+            AsyncMock(return_value=(room, payer)),
+        ),
+        patch("app.services.settlement_service._payments", return_value=fake_repo),
+    ):
+        await service.cancel_payment_report(payment.id, -1001, 101)
+
+    assert payment.status == PaymentStatus.CANCELLED
+    assert payer.debt_since is not None
+
+
+@pytest.mark.asyncio
+async def test_c9_claim_due_jobs_reclaims_stale_and_fails_exhausted() -> None:
+    now = datetime.now(UTC)
+    reclaimable = SimpleNamespace(
+        id=uuid.uuid4(),
+        status=ScheduledJobStatus.RUNNING,
+        locked_at=now - timedelta(minutes=10),
+        attempts=2,
+    )
+    session = MagicMock()
+    session.execute = AsyncMock()
+    session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: [reclaimable]))
+    session.flush = AsyncMock()
+
+    repo = SchedulerRepository(session)
+    claimed = await repo.claim_due_jobs(now)
+
+    # First execute() marks exhausted RUNNING jobs (attempts >= max_attempts) as FAILED
+    session.execute.assert_awaited_once()
+    assert claimed == [reclaimable]
+    assert reclaimable.attempts == 3
+    assert reclaimable.locked_at == now
+    assert reclaimable.status == ScheduledJobStatus.RUNNING
+
+
+@pytest.mark.asyncio
+async def test_agree_change_request_maps_integrity_error_to_conflict() -> None:
+    now = datetime.now(UTC)
+    room = SimpleNamespace(id=uuid.uuid4(), review_timeout_minutes=1440)
+    member = SimpleNamespace(id=uuid.uuid4())
+    req = SimpleNamespace(
+        id=uuid.uuid4(),
+        room_id=room.id,
+        requested_by_member_id=uuid.uuid4(),
+        reason="Test",
+        status=WindowRequestStatus.OPEN,
+        ends_at=now + timedelta(hours=12),
+        closed_at=None,
+    )
+    fake_repo = SimpleNamespace(
+        get_change_request=AsyncMock(return_value=req),
+        get_agreement=AsyncMock(return_value=None),
+        add_agreement=AsyncMock(),
+        list_active_members=AsyncMock(return_value=[member]),
+        list_agreements_for_request=AsyncMock(return_value=[SimpleNamespace(member_id=member.id)]),
+        add_vote=AsyncMock(side_effect=IntegrityError("stmt", {}, Exception("dup"))),
+    )
+    fake_uow = MagicMock()
+    fake_uow.__aenter__ = AsyncMock(return_value=fake_uow)
+    fake_uow.__aexit__ = AsyncMock(return_value=None)
+
+    service = RoomSettingsService(uow_factory=lambda: fake_uow)
+    with (
+        patch.object(service, "_require_active_member", AsyncMock(return_value=(room, member))),
+        patch("app.services.room_settings_service._vote_repo", return_value=fake_repo),
+        pytest.raises(ConflictError),
+    ):
+        await service.agree_change_request(-1001, 101, req.id, now=now)
+
+
+def test_parse_multipart_message_handles_non_ascii_content_type() -> None:
+    boundary = "----TestBoundary"
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="a.jpg"\r\n'
+        "Content-Type: image/jpeg\r\n\r\n"
+        "data\r\n"
+        f"--{boundary}--\r\n"
+    ).encode()
+    msg = miniapp_deps.parse_multipart_message(
+        body, f"multipart/form-data; boundary={boundary}; note=tiếng-việt"
+    )
+    assert msg.is_multipart()
