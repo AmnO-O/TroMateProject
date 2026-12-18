@@ -17,6 +17,7 @@ from app.db.enums import (
     ApprovalDecision,
     ExpenseStatus,
     LedgerEntryType,
+    MemberStatus,
     RejectionReason,
     SourceType,
     SplitType,
@@ -26,6 +27,8 @@ from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.services.expense_parser import ExpenseParser, MemberContext
 from app.services.room_service import RoomService
+from app.services.scheduler_service import SchedulerService
+from app.services.split_math import compute_custom_ratio_shares, compute_equal_shares
 
 REASON_LABELS = {
     "WRONG_AMOUNT": "Sai số tiền",
@@ -310,6 +313,7 @@ class ExpenseService:
         )
 
         # Reuse eager-loaded room.members directly in RAM (no extra list_members query)
+        # BR12: exclude departed members (LEFT, LEFT_PENDING_SETTLEMENT) from default splits.
         member_contexts = [
             MemberContext(
                 member_id=m.id,
@@ -317,8 +321,10 @@ class ExpenseService:
                 username=m.user.username,
             )
             for m in room.members
+            if getattr(m, "status", None)
+            not in {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
         ]
-        names_by_member_id = {m.member_id: m.display_name for m in member_contexts}
+        names_by_member_id = {m.id: m.user.display_name for m in room.members}
 
         parsed = self._parser.parse(
             raw,
@@ -533,7 +539,7 @@ class ExpenseService:
             and expense.review_deadline
             and expense.review_deadline <= now
         ):
-            await self._resolve_due(uow, expense, room.review_default_action)
+            await self._resolve_due(uow, expense)
             if action != "refresh":
                 await uow.commit()
                 raise ConflictError("Khoản chi đã hết hạn.")
@@ -569,23 +575,17 @@ class ExpenseService:
             if not category or category.room_id != room.id or category.is_archived:
                 raise ValidationError("Danh mục không hợp lệ.")
             shares = dict(edit.shares)
-            first = (
-                edit.payer_id
-                if edit.payer_id in shares
-                else min(shares, key=lambda k: (members[k].display_name.casefold(), k))
-            )
             ratios = {}
             if edit.split_type == SplitType.EQUAL:
-                share, remainder = divmod(edit.total_amount, len(shares))
-                shares = dict.fromkeys(shares, share)
-                shares[first] += remainder
+                shares = compute_equal_shares(
+                    edit.total_amount, list(shares.keys()), payer_member_id=edit.payer_id
+                )
             elif edit.split_type == SplitType.CUSTOM_RATIO:
                 # The form sends hundredths of a percent to avoid binary float rounding.
-                if min(shares.values()) <= 0 or sum(shares.values()) != 10_000:
-                    raise ValidationError("Tổng tỷ lệ phải bằng 100%.")
                 ratios = {k: Decimal(v) / 100 for k, v in shares.items()}
-                shares = {k: (edit.total_amount * v + 5000) // 10000 for k, v in shares.items()}
-                shares[first] += edit.total_amount - sum(shares.values())
+                shares = compute_custom_ratio_shares(
+                    edit.total_amount, shares, payer_member_id=edit.payer_id
+                )
             if min(shares.values()) <= 0 or sum(shares.values()) != edit.total_amount:
                 raise ValidationError("Tổng các phần chia dương phải bằng tổng tiền.")
             window = (
@@ -728,6 +728,7 @@ class ExpenseService:
             uow.expenses.enqueue(expense)
             if status == ExpenseStatus.CONFIRMED:
                 await self._post_ledger(uow, expense, now)
+                await self._on_expense_confirmed(uow, expense, now)
         await uow.flush()
         expense = await uow.expenses.get(expense_id)
         category = await uow.rooms.get_category(expense.category_id)
@@ -819,27 +820,42 @@ class ExpenseService:
             if delta
         )
 
-    async def _resolve_due(self, uow, expense, default_action):
+    async def _resolve_due(self, uow, expense):
+        """Auto-confirm a PENDING expense whose review deadline has passed (UC06)."""
         deadline = expense.review_deadline
-        confirm = default_action.value == "CONFIRM"
-        status = ExpenseStatus.CONFIRMED if confirm else ExpenseStatus.CANCELLED
         old_version = expense.version
         if await uow.expenses.update_if_version(
             expense.id,
             old_version,
             expected_statuses=[ExpenseStatus.PENDING],
-            status=status,
+            status=ExpenseStatus.CONFIRMED,
             auto_resolved=True,
-            confirmed_at=deadline if confirm else None,
-            cancelled_at=None if confirm else deadline,
+            confirmed_at=deadline,
+            cancelled_at=None,
             review_deadline=None,
         ):
             for approval in expense.approvals:
                 if approval.expense_version == old_version:
                     approval.expense_version = old_version + 1
             uow.expenses.enqueue(expense)
-            if confirm:
-                await self._post_ledger(uow, expense, deadline)
+            await self._post_ledger(uow, expense, deadline)
+            await self._on_expense_confirmed(uow, expense, deadline)
+
+    async def _on_expense_confirmed(
+        self, uow: UnitOfWork, expense: Expense, now: datetime
+    ) -> None:
+        if getattr(expense, "meter_curr_reading", None) is not None:
+            from app.services.bill_and_draft_service import on_utility_expense_confirmed
+
+            await on_utility_expense_confirmed(uow, expense)
+        if (
+            getattr(uow, "scheduler", None) is not None
+            or getattr(uow, "_session", None) is not None
+            or getattr(uow, "session", None) is not None
+        ):
+            await SchedulerService(self._uow_factory).sync_room_debt_timers(
+                uow, expense.room_id, now
+            )
 
     async def resolve_room(self, chat_id, *, user_id=None):
         """Recheck candidates under their row lock, committing before notifying Telegram."""
@@ -863,7 +879,7 @@ class ExpenseService:
                     and expense.review_deadline
                     and expense.review_deadline <= now
                 ):
-                    await self._resolve_due(uow, expense, room.review_default_action)
+                    await self._resolve_due(uow, expense)
                     resolved.append((expense.id, users[expense.created_by_member_id]))
             await uow.commit()
             return resolved

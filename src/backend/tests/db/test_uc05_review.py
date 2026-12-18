@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import DurationSettings
-from app.db.enums import ApprovalDecision, RejectionReason, ReviewDefaultAction, SplitType
+from app.db.enums import ApprovalDecision, RejectionReason, SplitType
 from app.db.models.expense_model import ExpenseDelivery
 from app.repositories.room_repository import RoomRepository
 from app.services.errors import ConflictError, PermissionDeniedError, ValidationError
@@ -409,20 +409,22 @@ async def test_failed_post_rolls_back_confirmation(uow_factory, monkeypatch):
         assert len(saved.approvals) == 2 and not await uow.ledger.list_by_expense(expense.id)
 
 
-async def test_overdue_decline_and_manual_expense(uow_factory):
+async def test_overdue_confirm_and_manual_expense(uow_factory):
     room = await make_room(uow_factory)
-    async with uow_factory() as uow:
-        db_room = await uow.rooms.get_room(room.room_id)
-        db_room.review_default_action = ReviewDefaultAction.DECLINE
-        await uow.commit()
     late = await make_expense(uow_factory, room, deadline=datetime.now(UTC) - timedelta(minutes=1))
     manual = await make_expense(uow_factory, room)
     service = ExpenseService(uow_factory=uow_factory)
     assert await service.resolve_room(CHAT_ID) == [(late.id, 1)]
     async with uow_factory() as uow:
-        assert (await uow.expenses.get(late.id)).status == "CANCELLED"
+        saved_late = await uow.expenses.get(late.id)
+        assert saved_late.status == "CONFIRMED"
+        assert saved_late.auto_resolved is True
         assert (await uow.expenses.get(manual.id)).status == "PENDING"
-        assert not await uow.ledger.net_balances(room.room_id)
+        assert await uow.ledger.net_balances(room.room_id) == {
+            room.rep.member_id: 200_000,
+            room.lan.member_id: -100_000,
+            room.minh.member_id: -100_000,
+        }
 
 
 @pytest.mark.parametrize("manual_category", ["Rent", "Utilities"])
