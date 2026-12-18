@@ -18,6 +18,7 @@ from app.services.balance_service import (
 )
 from app.services.errors import ServiceError
 from app.services.expense_service import ExpenseEdit
+from app.services.invoice import Invoice
 
 router = APIRouter()
 
@@ -226,6 +227,62 @@ async def list_expenses(
             for r in records or ()
         ],
     }
+
+
+def _invoice_context(request, init_data):
+    session = _validate(_require_init_data(init_data), request)
+    chat_id = _room_chat_id(session)
+    if chat_id is None or not session.user or "id" not in session.user:
+        raise HTTPException(400, "Mở hóa đơn từ phòng.")
+    engine = request.app.state.bot_engine
+    if not hasattr(engine, "expense_service"):
+        raise HTTPException(503, "Bot xử lý khoản chi chưa sẵn sàng.")
+    return engine, chat_id, int(session.user["id"])
+
+
+class Tariff(BaseModel):
+    utility: Literal["electricity", "water"]
+    price: int = Field(strict=True, gt=0, le=9_007_199_254_740_991)
+
+
+@router.put("/invoice/tariff")
+async def save_tariff(
+    payload: Tariff,
+    request: Request,
+    init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    engine, chat_id, user_id = _invoice_context(request, init_data)
+    try:
+        await engine.expense_service.save_invoice_tariff(
+            chat_id, user_id, payload.utility, payload.price
+        )
+    except ServiceError as exc:
+        raise _service_http_error(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/invoice")
+async def invoice_review(
+    request: Request,
+    invoice: Invoice | None = None,
+    token: str | None = Header(default=None, alias="X-Invoice-Review", pattern="^[0-9a-f]{64}$"),
+    init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Empty body loads participants. Only a matching review token shares the bill."""
+    engine, chat_id, user_id = _invoice_context(request, init_data)
+    try:
+        result = await engine.expense_service.review_invoice(
+            chat_id,
+            user_id,
+            invoice,
+            token,
+            request.app.state.settings.telegram_bot_token,
+        )
+    except ServiceError as exc:
+        raise _service_http_error(exc) from exc
+    if "expense_id" in result:
+        engine.wake_delivery()
+    return jsonable_encoder(result)
 
 
 class EditFields(BaseModel):

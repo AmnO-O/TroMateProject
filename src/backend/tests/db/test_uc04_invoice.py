@@ -1,0 +1,115 @@
+import asyncio
+import json
+from unittest.mock import AsyncMock, Mock
+from uuid import UUID
+
+from app.services.expense_service import ExpenseService
+from tests.db.helpers import CHAT_ID, make_room
+from tests.helpers import base_fields, sign_fields
+
+URL = "/api/miniapp/invoice"
+
+
+def headers(user=1, token=None):
+    fields = base_fields(
+        user=json.dumps({"id": user, "first_name": "A"}), start_param=f"room_{CHAT_ID}"
+    )
+    result = {"X-Telegram-Init-Data": sign_fields(fields)}
+    if token:
+        result["X-Invoice-Review"] = token
+    return result
+
+
+async def test_review_share_and_ledger(client, fake_engine, uow_factory):
+    room = await make_room(uow_factory)
+    service = fake_engine.expense_service = ExpenseService(uow_factory=uow_factory)
+    fake_engine.wake_delivery = Mock()
+    assert (await client.post(URL, headers=headers(2))).status_code == 403
+    options = await client.post(URL, headers=headers())
+    assert len(options.json()["members"]) == 3
+    rep, lan = str(room.rep.member_id), str(room.lan.member_id)
+    data = dict(
+        period="2026-10",
+        rent=4000000,
+        water=dict(previous=0, current=18),
+        electricity=dict(amount=30000),
+        surcharges={"Service": 200000},
+        participants=[rep, lan],
+        split_type="CUSTOM_RATIO",
+        shares={rep: 6000, lan: 4000},
+    )
+    assert (await client.post(URL, headers=headers(), json=data)).status_code == 422
+    data["water"]["unit_price"] = 15000
+    preview = (await client.post(URL, headers=headers(), json=data)).json()
+    assert preview["total"] == 4500000 and preview["category"] == "Rent"
+    auth = headers(token=preview["token"])
+    assert (await client.post(URL, headers=auth, json=dict(data, rent=1))).status_code == 409
+    async with uow_factory() as uow:
+        assert not await uow.expenses.list_by_room(room.room_id)
+        assert (await uow.rooms.get_room(room.room_id)).water_price is None
+    results = await asyncio.gather(*(client.post(URL, headers=auth, json=data) for _ in range(2)))
+    created, duplicate = sorted(results, key=lambda r: r.status_code)
+    assert created.status_code == 200 and duplicate.status_code == 409
+    fake_engine.wake_delivery.assert_called_once()
+    eid = UUID(created.json()["expense_id"])
+    assert str(eid) in duplicate.text
+    async with uow_factory() as uow:
+        expense = await uow.expenses.get(eid)
+        assert expense.status == "PENDING" and expense.source_type == "PHOTO"
+        assert expense.review_deadline is expense.review_window_minutes is None
+        assert not await uow.ledger.list_by_expense(eid)
+        assert {str(s.member_id): s.share_ratio for s in expense.splits} == {rep: 60, lan: 40}
+        assert expense.invoice_details["water"]["amount"] == 270000
+    deliver = AsyncMock(return_value=None)
+    assert await service.deliver_next(deliver)
+    job, _, card, chat, creator = deliver.await_args.args
+    assert job.kind == "card" and chat == CHAT_ID and creator == 1
+    assert {uid for uid, _ in card.mentions} == {1, 2}
+    result = await service.review(
+        expense_id=eid, telegram_chat_id=CHAT_ID, telegram_user_id=2, version=1, action="agree"
+    )
+    assert result.status == "CONFIRMED" and result.invoice_details["total"] == 4500000
+    async with uow_factory() as uow:
+        assert sorted(e.amount_delta for e in await uow.ledger.list_by_expense(eid)) == [
+            -1800000,
+            1800000,
+        ]
+    assert (await client.post(URL, headers=headers(), json=data)).status_code == 409
+    data["period"] = "2026-11"
+    del data["water"]["unit_price"]
+    assert (await client.post(URL, headers=headers(), json=data)).json()["total"] == 4500000
+
+
+async def test_cancel_releases_period(client, fake_engine, uow_factory):
+    await make_room(uow_factory)
+    service = fake_engine.expense_service = ExpenseService(uow_factory=uow_factory)
+    fake_engine.wake_delivery = Mock()
+    data = dict(period="2026-10", rent=4000000, surcharges={"Service": 200000})
+    for attempt in range(2):
+        preview = (await client.post(URL, headers=headers(), json=data)).json()
+        assert [s["amount"] for s in preview["splits"]] == [1400000] * 3
+        response = await client.post(URL, headers=headers(token=preview["token"]), json=data)
+        assert response.status_code == 200
+        if attempt == 0:
+            cancelled = await service.review(
+                expense_id=UUID(response.json()["expense_id"]),
+                telegram_chat_id=CHAT_ID,
+                telegram_user_id=1,
+                version=1,
+                action="cancel",
+            )
+            assert cancelled.status == "CANCELLED"
+
+
+async def test_tc04_save_price_without_sharing(client, fake_engine, uow_factory):
+    room = await make_room(uow_factory)
+    fake_engine.expense_service = ExpenseService(uow_factory=uow_factory)
+    url = URL + "/tariff"
+    price = dict(utility="water", price=15000)
+    assert (await client.put(url, headers=headers(2), json=price)).status_code == 403
+    assert (await client.put(url, headers=headers(), json=price)).status_code == 200
+    data = dict(period="2026-11", rent=0, water=dict(previous=10, current=28))
+    preview = await client.post(URL, headers=headers(), json=data)
+    assert preview.json()["total"] == 270000
+    async with uow_factory() as uow:
+        assert not await uow.expenses.list_by_room(room.room_id)
