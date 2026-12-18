@@ -9,7 +9,8 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
-from app.core.init_data import InitDataError, ValidatedInitData, validate_init_data
+from app.api import miniapp_deps
+from app.core.init_data import ValidatedInitData
 from app.services.errors import ServiceError
 from app.services.room_settings_service import (
     CategorySummary,
@@ -56,66 +57,24 @@ class LeaveRoomRequest(BaseModel):
 
 
 def _validate_session(init_data: str | None, request: Request) -> tuple[ValidatedInitData, int]:
-    if not init_data:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "code": "MISSING_INIT_DATA",
-                "message": "X-Telegram-Init-Data header is required",
-            },
-        )
-    settings = request.app.state.settings
-    try:
-        session = validate_init_data(
-            init_data,
-            settings.telegram_bot_token,
-            max_age_seconds=settings.miniapp_initdata_max_age_seconds,
-            max_length=settings.miniapp_initdata_max_length,
-        )
-    except InitDataError as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail={"code": exc.code, "message": exc.message},
-        ) from exc
-    if not session.user or "id" not in session.user:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "MISSING_USER", "message": "initData does not identify a user"},
-        )
-    return session, int(session.user["id"])
+    return miniapp_deps.validate_session(init_data, request)
 
 
-def _room_chat_id(session: ValidatedInitData) -> int | None:
-    if session.chat and "id" in session.chat:
-        return int(session.chat["id"])
-    param = session.start_param or ""
-    try:
-        if param.startswith("room_"):
-            return int(param.removeprefix("room_"))
-        if param.startswith("expense_"):
-            return int(param.split("_")[2])
-    except (IndexError, ValueError):
-        return None
-    return None
-
-
-def _resolve_room_context(
+async def _resolve_room_context(
     init_data: str | None,
     request: Request,
     chat_id: int | None,
     x_room_chat_id: int | None,
 ) -> tuple[int, int]:
-    session, user_id = _validate_session(init_data, request)
-    resolved_chat_id = (
-        chat_id
-        if chat_id is not None
-        else (x_room_chat_id if x_room_chat_id is not None else _room_chat_id(session))
+    _, user_id, resolved_chat_id = await miniapp_deps.resolve_room_context(
+        init_data,
+        request,
+        chat_id=chat_id,
+        x_room_chat_id=x_room_chat_id,
+        require_room=True,
+        sync=True,
     )
-    if resolved_chat_id is None:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "MISSING_ROOM_CONTEXT", "message": "Không xác định được phòng."},
-        )
+    assert resolved_chat_id is not None
     return user_id, resolved_chat_id
 
 
@@ -191,7 +150,7 @@ async def get_current_room(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -212,7 +171,7 @@ async def list_categories(
     include_archived: bool = Query(default=False),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -232,7 +191,7 @@ async def create_category(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -253,7 +212,7 @@ async def rename_category(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -273,7 +232,7 @@ async def archive_category(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -296,7 +255,7 @@ async def open_window_vote(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -316,7 +275,7 @@ async def add_vote_proposal(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -336,7 +295,7 @@ async def cast_vote_ballot(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -354,7 +313,7 @@ async def remove_vote_ballot(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -375,7 +334,7 @@ async def create_window_change_request(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     reason = payload.reason if payload is not None else None
@@ -396,7 +355,7 @@ async def agree_window_change_request(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -419,7 +378,7 @@ async def transfer_room_rep(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     try:
@@ -439,7 +398,7 @@ async def leave_room(
     chat_id: int | None = Query(default=None),
     x_room_chat_id: int | None = Header(default=None, alias="X-Room-Chat-Id"),
 ) -> dict[str, Any]:
-    user_id, resolved_chat_id = _resolve_room_context(
+    user_id, resolved_chat_id = await _resolve_room_context(
         init_data, request, chat_id, x_room_chat_id
     )
     successor_id = payload.successor_member_id if payload is not None else None

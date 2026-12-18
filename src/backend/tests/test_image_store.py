@@ -81,7 +81,7 @@ async def test_local_image_store_rejects_path_traversal(tmp_path: Path, bad_key:
     store = LocalImageStore(tmp_path)
 
     with pytest.raises(InvalidObjectKeyError):
-        await store.put(bad_key, b"abc", "image/jpeg")
+        await store.put(bad_key, b"\xff\xd8\xffabc", "image/jpeg")
 
     with pytest.raises(InvalidObjectKeyError):
         await store.get(bad_key)
@@ -94,9 +94,14 @@ async def test_local_image_store_rejects_path_traversal(tmp_path: Path, bad_key:
 
 
 def test_mime_and_size_validation_and_build_object_key() -> None:
-    assert validate_image_upload(b"jpeg", "image/jpeg") == "image/jpeg"
-    assert validate_image_upload(b"png", "IMAGE/PNG; charset=binary") == "image/png"
-    assert validate_image_upload(b"webp", "image/webp") == "image/webp"
+    assert validate_image_upload(b"\xff\xd8\xff\xe0jpeg", "image/jpeg") == "image/jpeg"
+    assert (
+        validate_image_upload(b"\x89PNG\r\n\x1a\npng", "IMAGE/PNG; charset=binary") == "image/png"
+    )
+    assert validate_image_upload(b"RIFF\x00\x00\x00\x00WEBP", "image/webp") == "image/webp"
+
+    with pytest.raises(ImageValidationError, match="do not match declared MIME type"):
+        validate_image_upload(b"not-a-jpeg", "image/jpeg")
 
     with pytest.raises(ImageValidationError, match="Unsupported image MIME type"):
         validate_image_upload(b"gif89a", "image/gif")

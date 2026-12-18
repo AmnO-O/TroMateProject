@@ -239,6 +239,49 @@ def _ensure_utc(dt: datetime | None) -> datetime:
     return dt
 
 
+async def sync_room_debt_timers_in_uow(
+    uow: UnitOfWork, room_id: uuid.UUID, now: datetime
+) -> None:
+    """Update continuous negative-balance ``debt_since`` timers for a room's members."""
+
+    current_now = _ensure_utc(now)
+    room = await uow.rooms.get_room(room_id)
+    if room is None:
+        return
+    balances = dict(await uow.ledger.net_balances(room_id))
+    if (
+        getattr(uow, "scheduler", None) is not None
+        or hasattr(uow, "_require_session")
+        or getattr(uow, "_session", None) is not None
+        or getattr(uow, "session", None) is not None
+    ):
+        inflight = await _scheduler_repo(uow).list_inflight_payments(room_id)
+    elif hasattr(getattr(uow, "payments", None), "list_in_flight_payments_for_room"):
+        all_in_flight = await uow.payments.list_in_flight_payments_for_room(room_id)
+        inflight = [
+            p for p in all_in_flight if p.status in {PaymentStatus.PAID, PaymentStatus.UNDER_REVIEW}
+        ]
+    else:
+        inflight = []
+    for payment in inflight:
+        balances[payment.payer_member_id] = (
+            balances.get(payment.payer_member_id, 0) + payment.amount
+        )
+        balances[payment.recipient_member_id] = (
+            balances.get(payment.recipient_member_id, 0) - payment.amount
+        )
+    for member in room.members:
+        balance = balances.get(member.id, 0)
+        if member.status == MemberStatus.ACTIVE and balance < 0:
+            if member.debt_since is None:
+                member.debt_since = current_now
+                member.debt_reminder_stage = 0
+        else:
+            member.debt_since = None
+            member.debt_reminder_stage = 0
+    await uow.flush()
+
+
 class SchedulerService:
     """Executes durable sweeps and queued ``ScheduledJob`` tasks across all rooms."""
 
@@ -265,21 +308,7 @@ class SchedulerService:
     ) -> None:
         """Update continuous negative-balance ``debt_since`` timers for a room's members."""
 
-        current_now = _ensure_utc(now)
-        room = await uow.rooms.get_room(room_id)
-        if room is None:
-            return
-        effective = await self._compute_effective_balances(uow, room_id)
-        for member in room.members:
-            balance = effective.get(member.id, 0)
-            if member.status == MemberStatus.ACTIVE and balance < 0:
-                if member.debt_since is None:
-                    member.debt_since = current_now
-                    member.debt_reminder_stage = 0
-            else:
-                member.debt_since = None
-                member.debt_reminder_stage = 0
-        await uow.flush()
+        await sync_room_debt_timers_in_uow(uow, room_id, now)
 
     async def tick(self, now: datetime | None = None) -> SchedulerTickStats:
         """Execute one full, idempotent sweep across all scheduled workflows."""
@@ -566,7 +595,10 @@ class SchedulerService:
                 else:
                     continue
 
-                transfers = self._transfers_for_debtor(room, effective, member.id)
+                users_with_bank = await self._users_with_bank_accounts(uow, room)
+                transfers = self._transfers_for_debtor(
+                    room, effective, member.id, users_with_bank=users_with_bank
+                )
                 notified = await self._safe_notify(
                     self._notifier.notify_debt_reminder(
                         room=room,
@@ -602,10 +634,37 @@ class SchedulerService:
         return balances
 
     @staticmethod
+    async def _users_with_bank_accounts(uow: UnitOfWork, room: Room) -> set[uuid.UUID]:
+        session = getattr(uow, "_session", None) or getattr(uow, "session", None)
+        if session is None and hasattr(uow, "_require_session"):
+            session = uow._require_session()
+        if session is None:
+            return set()
+        from sqlalchemy import select as sa_select
+
+        from app.db.models import BankAccount
+
+        user_ids = [m.user_id for m in room.members]
+        if not user_ids:
+            return set()
+        rows = (
+            await session.scalars(
+                sa_select(BankAccount.user_id).where(BankAccount.user_id.in_(user_ids))
+            )
+        ).all()
+        return set(rows)
+
+    @staticmethod
     def _transfers_for_debtor(
-        room: Room, balances: dict[uuid.UUID, int], debtor_id: uuid.UUID
+        room: Room,
+        balances: dict[uuid.UUID, int],
+        debtor_id: uuid.UUID,
+        *,
+        users_with_bank: set[uuid.UUID] | None = None,
     ) -> tuple[SuggestedTransfer, ...]:
         names = {m.id: m.user.display_name for m in room.members}
+        user_ids = {m.id: m.user_id for m in room.members}
+        bank_users = users_with_bank or set()
         return tuple(
             SuggestedTransfer(
                 from_member_id=t.debtor,
@@ -613,6 +672,7 @@ class SchedulerService:
                 to_member_id=t.creditor,
                 to_name=names.get(t.creditor, "Thành viên"),
                 amount=t.amount,
+                recipient_has_bank_account=user_ids.get(t.creditor) in bank_users,
             )
             for t in simplify_debts(balances)
             if t.debtor == debtor_id
@@ -927,7 +987,10 @@ class SchedulerService:
                     else:
                         stage = 1 if job.job_type == ScheduledJobType.DEBT_REMINDER_24H else 2
                         if member.debt_reminder_stage < stage:
-                            transfers = self._transfers_for_debtor(room, effective, member.id)
+                            users_with_bank = await self._users_with_bank_accounts(uow, room)
+                            transfers = self._transfers_for_debtor(
+                                room, effective, member.id, users_with_bank=users_with_bank
+                            )
                             await self._notifier.notify_debt_reminder(
                                 room=room,
                                 member=member,

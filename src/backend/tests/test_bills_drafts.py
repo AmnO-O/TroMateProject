@@ -473,7 +473,9 @@ async def test_receipt_scan_quota_and_rate_limit(tmp_path) -> None:
         line_items=[InvoiceLineItem("Sữa", 150_000, "Groceries")],
         confidence=0.95,
     )
-    res_ok = await service.scan_receipt(-1001, 123456789, b"fake-jpeg", "image/jpeg")
+    res_ok = await service.scan_receipt(
+        -1001, 123456789, b"\xff\xd8\xff\xe0fake-jpeg", "image/jpeg"
+    )
     assert res_ok.status == "OK"
     assert res_ok.counts_towards_quota is True
     assert res_ok.scans_remaining == 9
@@ -482,7 +484,7 @@ async def test_receipt_scan_quota_and_rate_limit(tmp_path) -> None:
 
     # Private image streaming works for member, 403 for outsider
     data, mime = await service.get_attachment_bytes(res_ok.attachment_id, 222)
-    assert data == b"fake-jpeg" and mime == "image/jpeg"
+    assert data == b"\xff\xd8\xff\xe0fake-jpeg" and mime == "image/jpeg"
     with pytest.raises(PermissionDeniedError):
         await service.get_attachment_bytes(res_ok.attachment_id, 999999)
 
@@ -494,7 +496,9 @@ async def test_receipt_scan_quota_and_rate_limit(tmp_path) -> None:
         total_amount=None,
         missing_fields=["total_amount"],
     )
-    res_partial = await service.scan_receipt(-1001, 123456789, b"fake-jpeg-2", "image/jpeg")
+    res_partial = await service.scan_receipt(
+        -1001, 123456789, b"\xff\xd8\xff\xe0fake-jpeg-2", "image/jpeg"
+    )
     assert res_partial.scans_remaining == 8
 
     # 3. 5 UNREADABLE / NOT_EXPENSE_DOC scans do NOT deduct scans_remaining, 6th is rate-limited
@@ -504,13 +508,13 @@ async def test_receipt_scan_quota_and_rate_limit(tmp_path) -> None:
             document_type="RECEIPT",
             engine_used="gemini:test",
         )
-        bad = await service.scan_receipt(-1001, 123456789, b"blur", "image/jpeg")
+        bad = await service.scan_receipt(-1001, 123456789, b"\xff\xd8\xff\xe0blur", "image/jpeg")
         assert bad.counts_towards_quota is False
         assert bad.scans_remaining == 8
     assert room.ocr_error_count_window == 5
 
     with pytest.raises(ValidationError) as exc_rate:
-        await service.scan_receipt(-1001, 123456789, b"blur-6", "image/jpeg")
+        await service.scan_receipt(-1001, 123456789, b"\xff\xd8\xff\xe0blur-6", "image/jpeg")
     assert exc_rate.value.code == "OCR_RATE_LIMITED"
 
     # After 1 hour + 1 second, rate limit window resets
@@ -521,26 +525,28 @@ async def test_receipt_scan_quota_and_rate_limit(tmp_path) -> None:
         engine_used="gemini:test",
         total_amount=50_000,
     )
-    after_wait = await service.scan_receipt(-1001, 123456789, b"good", "image/jpeg")
+    after_wait = await service.scan_receipt(
+        -1001, 123456789, b"\xff\xd8\xff\xe0good", "image/jpeg"
+    )
     assert after_wait.scans_remaining == 7
     assert room.ocr_error_count_window == 0
 
     # 4. Exhaust remaining 7 scans -> SCAN_QUOTA_EXHAUSTED with reset date
     room.scans_remaining = 0
     with pytest.raises(ValidationError) as exc_quota:
-        await service.scan_receipt(-1001, 123456789, b"good", "image/jpeg")
+        await service.scan_receipt(-1001, 123456789, b"\xff\xd8\xff\xe0good", "image/jpeg")
     assert exc_quota.value.code == "SCAN_QUOTA_EXHAUSTED"
     assert "01/01/2027" in exc_quota.value.message
 
     # Advance into Jan 2027 -> quota resets to 10 -> deducts 1 -> 9
     clock[0] = datetime(2027, 1, 1, 0, 5, tzinfo=UTC)
-    reset_scan = await service.scan_receipt(-1001, 123456789, b"jan", "image/jpeg")
+    reset_scan = await service.scan_receipt(-1001, 123456789, b"\xff\xd8\xff\xe0jan", "image/jpeg")
     assert reset_scan.scans_remaining == 9
 
     # 5. Pro room ignores scans_remaining == 0
     room.plan_type = PlanType.PRO
     room.scans_remaining = 0
-    pro_scan = await service.scan_receipt(-1001, 123456789, b"pro", "image/jpeg")
+    pro_scan = await service.scan_receipt(-1001, 123456789, b"\xff\xd8\xff\xe0pro", "image/jpeg")
     assert pro_scan.scans_remaining is None
 
 
@@ -661,7 +667,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         meter_reading=1250,
     )
     first_scan = await service.scan_utility_meter(
-        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"meter1", "image/jpeg"
+        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter1", "image/jpeg"
     )
     assert first_scan.curr_reading == 1250
     assert first_scan.missing_prev_reading is True
@@ -682,7 +688,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         meter_reading=1100,
     )
     bad_reading = await service.scan_utility_meter(
-        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"meter2", "image/jpeg"
+        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter2", "image/jpeg"
     )
     assert bad_reading.invalid_reading is True
     assert bad_reading.consumption is None
@@ -695,7 +701,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         meter_reading=1250,
     )
     ok_scan = await service.scan_utility_meter(
-        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"meter3", "image/jpeg"
+        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter3", "image/jpeg"
     )
     assert ok_scan.consumption == 50 and ok_scan.calculated_total == 175_000
 
@@ -725,7 +731,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
     scans_before = room.scans_remaining
     with pytest.raises(DuplicateUtilityBillError) as exc_dup:
         await service.scan_utility_meter(
-            -1001, 333, UtilityType.ELECTRICITY, "2026-12", b"dup", "image/jpeg"
+            -1001, 333, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0dup", "image/jpeg"
         )
     assert exc_dup.value.existing_expense_id == committed[0].expense_id
     assert room.scans_remaining == scans_before
@@ -758,7 +764,9 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
             ),
         ],
     )
-    inv = await service.scan_landlord_invoice(-1001, 333, "2026-12", b"inv", "image/png")
+    inv = await service.scan_landlord_invoice(
+        -1001, 333, "2026-12", b"\x89PNG\r\n\x1a\ninv", "image/png"
+    )
     assert inv.combined_rent_category_id == cats["Rent"].id
     assert len(inv.items) == 2
 
@@ -880,7 +888,9 @@ async def test_uc11_filtered_ledger_free_30d_cap_and_historical_image_access(tmp
     # Historical LEFT member can still read private room images, non-member gets 403
     lan.status = MemberStatus.LEFT
     img_store = service._image_store
-    stored = await img_store.put(f"rooms/{room.id}/receipt/abc.jpg", b"imgbytes", "image/jpeg")
+    stored = await img_store.put(
+        f"rooms/{room.id}/receipt/abc.jpg", b"\xff\xd8\xff\xe0imgbytes", "image/jpeg"
+    )
     att = Attachment(
         id=uuid.uuid4(),
         room_id=room.id,
@@ -892,7 +902,7 @@ async def test_uc11_filtered_ledger_free_30d_cap_and_historical_image_access(tmp
     )
     store.attachments[att.id] = att
     got_bytes, _ = await service.get_attachment_bytes(att.id, 222)
-    assert got_bytes == b"imgbytes"
+    assert got_bytes == b"\xff\xd8\xff\xe0imgbytes"
 
 
 # ---------------------------------------------------------------------------
@@ -1030,7 +1040,7 @@ async def test_bills_router_endpoints_end_to_end(settings, tmp_path) -> None:
         meter_res = await client.post(
             "/api/miniapp/bills/meter-scan",
             headers={"X-Telegram-Init-Data": init_rep},
-            files={"file": ("water.jpg", b"water-img", "image/jpeg")},
+            files={"file": ("water.jpg", b"\xff\xd8\xff\xe0water-img", "image/jpeg")},
             data={"utility_type": "WATER", "billing_period": "2026-12"},
         )
         assert meter_res.status_code == 200
@@ -1056,7 +1066,7 @@ async def test_bills_router_endpoints_end_to_end(settings, tmp_path) -> None:
         dup_res = await client.post(
             "/api/miniapp/bills/meter-scan",
             headers={"X-Telegram-Init-Data": init_rep},
-            files={"file": ("water2.jpg", b"water-img2", "image/jpeg")},
+            files={"file": ("water2.jpg", b"\xff\xd8\xff\xe0water-img2", "image/jpeg")},
             data={"utility_type": "WATER", "billing_period": "2026-12"},
         )
         assert dup_res.status_code == 409
@@ -1073,7 +1083,7 @@ async def test_bills_router_endpoints_end_to_end(settings, tmp_path) -> None:
         inv_res = await client.post(
             "/api/miniapp/bills/invoice-scan",
             headers={"X-Telegram-Init-Data": init_rep},
-            files={"file": ("inv.png", b"inv-png", "image/png")},
+            files={"file": ("inv.png", b"\x89PNG\r\n\x1a\ninv-png", "image/png")},
             data={"billing_period": "2026-12"},
         )
         assert inv_res.status_code == 200 and len(inv_res.json()["scan"]["items"]) == 1

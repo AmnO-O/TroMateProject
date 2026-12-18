@@ -30,6 +30,7 @@ from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.repositories.payment_repository import PaymentRepository
 from app.services.debt_engine import simplify_debts
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
+from app.services.scheduler_service import sync_room_debt_timers_in_uow
 
 _MIME_TO_EXTENSION: dict[str, str] = {
     "image/jpeg": "jpg",
@@ -478,9 +479,11 @@ class SettlementService:
             if payment.status not in {PaymentStatus.PENDING, PaymentStatus.PAID}:
                 raise ConflictError("Chỉ có thể hủy thanh toán ở trạng thái PENDING hoặc PAID.")
 
+            now = datetime.now(UTC)
             payment.status = PaymentStatus.CANCELLED
-            payment.cancelled_at = datetime.now(UTC)
+            payment.cancelled_at = now
             payment.cancelled_by_member_id = payer.id
+            await sync_room_debt_timers_in_uow(uow, room.id, now)
             await uow.commit()
             return await _load_payment_detail(repo, room, payment)
 
@@ -532,6 +535,7 @@ class SettlementService:
                     member.debt_since = None
                     member.debt_reminder_stage = 0
 
+            await sync_room_debt_timers_in_uow(uow, room.id, now)
             await uow.commit()
             return await _load_payment_detail(repo, room, payment)
 
@@ -608,11 +612,13 @@ class SettlementService:
             if payment.status != PaymentStatus.UNDER_REVIEW:
                 raise ConflictError("Thanh toán không ở trạng thái UNDER_REVIEW.")
 
+            now = datetime.now(UTC)
             payment.status = PaymentStatus.CANCELLED
-            payment.cancelled_at = datetime.now(UTC)
+            payment.cancelled_at = now
             payment.cancelled_by_member_id = actor.id
             if cleaned_note is not None:
                 payment.dispute_note = cleaned_note
+            await sync_room_debt_timers_in_uow(uow, room.id, now)
             await uow.commit()
             return await _load_payment_detail(repo, room, payment)
 
@@ -646,9 +652,11 @@ class SettlementService:
             else:
                 raise ConflictError("Thanh toán này không thể hủy ở trạng thái hiện tại.")
 
+            now = datetime.now(UTC)
             payment.status = PaymentStatus.CANCELLED
-            payment.cancelled_at = datetime.now(UTC)
+            payment.cancelled_at = now
             payment.cancelled_by_member_id = actor.id
+            await sync_room_debt_timers_in_uow(uow, room.id, now)
             await uow.commit()
             return await _load_payment_detail(repo, room, payment)
 

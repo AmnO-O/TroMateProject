@@ -32,6 +32,12 @@ class WindowVote(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             name="adopted_window_positive",
         ),
         Index("ix_window_votes_room_id_status", "room_id", "status"),
+        Index(
+            "uq_window_votes_open_room",
+            "room_id",
+            unique=True,
+            postgresql_where=text("status = 'OPEN'"),
+        ),
     )
 
     room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"))
@@ -108,7 +114,15 @@ class WindowChangeRequest(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     """A member request to open a vote to change an existing review window (UC15)."""
 
     __tablename__ = "window_change_requests"
-    __table_args__ = (Index("ix_window_change_requests_room_id_status", "room_id", "status"),)
+    __table_args__ = (
+        Index("ix_window_change_requests_room_id_status", "room_id", "status"),
+        Index(
+            "uq_window_change_requests_open_room",
+            "room_id",
+            unique=True,
+            postgresql_where=text("status = 'OPEN'"),
+        ),
+    )
 
     room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"))
     requested_by_member_id: Mapped[uuid.UUID] = mapped_column(

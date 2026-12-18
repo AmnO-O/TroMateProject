@@ -592,7 +592,7 @@ async def test_operator_api_end_to_end(operator_client) -> None:
 
     # Audit trail recorded all actions
     actions = [entry["action"] for entry in state["audit_logs"]]
-    assert actions == ["LOGIN", "VIEW_STATS", "EXPORT_CSV", "SET_ROOM_PLAN"]
+    assert actions == ["LOGIN_FAILED", "LOGIN", "VIEW_STATS", "EXPORT_CSV", "SET_ROOM_PLAN"]
 
 
 # ---------------------------------------------------------------------------

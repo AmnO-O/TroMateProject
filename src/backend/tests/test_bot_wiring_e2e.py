@@ -574,6 +574,7 @@ async def test_telegram_scheduler_notifier_delivery_and_dm_fallback() -> None:
                 to_member_id=ok_member.id,
                 to_name="An",
                 amount=200000,
+                recipient_has_bank_account=True,
             ),
         ),
     )

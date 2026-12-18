@@ -11,8 +11,9 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.adapters.image_store import MAX_IMAGE_BYTES
 from app.adapters.vietqr import VIETNAM_BANKS
-from app.api import mini_app
+from app.api import miniapp_deps
 from app.core.init_data import ValidatedInitData
 from app.services.errors import ServiceError
 from app.services.settlement_service import (
@@ -55,29 +56,16 @@ def _settlement_service(request: Request) -> SettlementService:
 
 
 async def _user_context(init_data: str | None, request: Request) -> tuple[ValidatedInitData, int]:
-    session = mini_app._validate(mini_app._require_init_data(init_data), request)
-    if not session.user or "id" not in session.user:
-        raise HTTPException(
-            400, {"code": "MISSING_USER", "message": "initData does not identify a user"}
-        )
-    return session, int(session.user["id"])
+    return miniapp_deps.validate_session(init_data, request)
 
 
 async def _room_context(
     init_data: str | None, request: Request
 ) -> tuple[ValidatedInitData, int, int]:
-    session, user_id = await _user_context(init_data, request)
-    chat_id = mini_app._room_chat_id(session)
-    if chat_id is None:
-        raise HTTPException(
-            400,
-            {
-                "code": "MISSING_ROOM_CONTEXT",
-                "message": "Room context is required in Telegram initData",
-            },
-        )
-    if hasattr(request.app.state, "bot_engine"):
-        await mini_app._sync_room(request, chat_id, user_id)
+    session, user_id, chat_id = await miniapp_deps.resolve_room_context(
+        init_data, request, require_room=True, sync=True
+    )
+    assert chat_id is not None
     return session, user_id, chat_id
 
 
@@ -184,8 +172,12 @@ def _serialize_payment(detail: PaymentDetail) -> dict[str, Any]:
     }
 
 
+_MAX_SETTLEMENT_BODY_BYTES = 14 * 1024 * 1024
+_MAX_BASE64_CHARS = (MAX_IMAGE_BYTES * 4) // 3 + 1024
+
+
 async def _extract_proof_from_request(request: Request) -> tuple[bytes | None, str | None]:
-    raw_body = await request.body()
+    raw_body = await miniapp_deps.read_request_body_limited(request, _MAX_SETTLEMENT_BODY_BYTES)
     if not raw_body:
         return None, None
 
@@ -239,6 +231,10 @@ async def _extract_proof_from_request(request: Request) -> tuple[bytes | None, s
         if not proof_content_type:
             proof_content_type = header_part.removeprefix("data:")
 
+    if len(b64_data) > _MAX_BASE64_CHARS:
+        raise HTTPException(
+            413, {"code": "PAYLOAD_TOO_LARGE", "message": "Uploaded image exceeds size limit"}
+        )
     try:
         proof_bytes = base64.b64decode(b64_data, validate=True)
     except (binascii.Error, ValueError) as exc:
@@ -279,7 +275,7 @@ async def list_bank_accounts(
     try:
         accounts = await _settlement_service(request).list_bank_accounts(user_id)
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {
         "ok": True,
         "bank_accounts": [_serialize_bank_account(a) for a in accounts],
@@ -302,7 +298,7 @@ async def add_bank_account(
             set_default=payload.set_default,
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "bank_account": _serialize_bank_account(account)}
 
 
@@ -318,7 +314,7 @@ async def set_default_bank_account(
             user_id, bank_account_id
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "bank_account": _serialize_bank_account(account)}
 
 
@@ -332,7 +328,7 @@ async def delete_bank_account(
     try:
         await _settlement_service(request).delete_bank_account(user_id, bank_account_id)
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True}
 
 
@@ -348,7 +344,7 @@ async def get_settlement_plan(
     try:
         plan = await _settlement_service(request).get_settlement_plan(chat_id, user_id)
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return _serialize_settlement_plan(plan)
 
 
@@ -367,7 +363,7 @@ async def create_payment(
             chat_id, user_id, payload.recipient_member_id, payload.amount
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -381,7 +377,7 @@ async def get_payment(
     try:
         payment = await _settlement_service(request).get_payment(payment_id, chat_id, user_id)
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -402,7 +398,7 @@ async def mark_payment_paid(
             proof_content_type=proof_content_type,
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -416,7 +412,7 @@ async def confirm_payment_received(
     try:
         payment = await _settlement_service(request).confirm_received(payment_id, chat_id, user_id)
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -436,7 +432,7 @@ async def mark_payment_not_received(
             note=payload.note if payload else None,
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -453,7 +449,7 @@ async def submit_payment_tx_ref(
             payment_id, chat_id, user_id, payload.transaction_ref
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -473,7 +469,7 @@ async def cancel_payment(
             note=payload.note if payload else None,
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -489,7 +485,7 @@ async def report_wrong_bank_details(
             payment_id, chat_id, user_id
         )
     except ServiceError as exc:
-        raise mini_app._service_http_error(exc) from exc
+        raise miniapp_deps.service_http_error(exc) from exc
     return {
         "ok": True,
         "notice": result.notice,

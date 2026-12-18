@@ -19,7 +19,7 @@ from app.core.operator_auth import (
     hash_password,
     verify_operator_token,
     verify_password,
-    verify_totp_code,
+    verify_totp_code_step,
 )
 from app.db.enums import PlanType
 from app.db.models import OperatorAccount
@@ -109,6 +109,11 @@ class OperatorService:
         self._uow_factory = uow_factory
         self._jwt_secret = jwt_secret
         self._session_ttl_minutes = session_ttl_minutes
+        # shortcut: in-memory lockout/TOTP-replay and plaintext totp_secret;
+        # upgrade to DB/Redis + encrypted secret post-MVP
+        self._failed_attempts: dict[str, list[datetime]] = {}
+        self._locked_until: dict[str, datetime] = {}
+        self._used_totp_steps: dict[uuid.UUID, int] = {}
 
     def _resolve_jwt_secret(self) -> str:
         if self._jwt_secret is not None:
@@ -160,6 +165,14 @@ class OperatorService:
         """Authenticate an operator with password + TOTP and return a signed bearer token."""
 
         clean_username = username.strip()
+        now = datetime.now(UTC)
+        lock_key = clean_username.lower()
+        locked_until = self._locked_until.get(lock_key)
+        if locked_until is not None:
+            if now < locked_until:
+                raise OperatorAuthDeniedError("Invalid operator credentials")
+            self._locked_until.pop(lock_key, None)
+
         async with self._uow_factory() as uow:
             repo = _usage_repo(uow)
             account = (
@@ -167,16 +180,45 @@ class OperatorService:
             )
             password_hash = account.password_hash if account is not None else _DUMMY_PASSWORD_HASH
             password_ok = verify_password(password, password_hash)
-            totp_ok = (
-                verify_totp_code(account.totp_secret, totp_code)
+            totp_step = (
+                verify_totp_code_step(account.totp_secret, totp_code)
                 if account is not None
-                else False
+                else None
+            )
+            totp_replay = (
+                account is not None
+                and totp_step is not None
+                and totp_step <= self._used_totp_steps.get(account.id, -1)
             )
 
-            if account is None or not account.is_active or not password_ok or not totp_ok:
+            if (
+                account is None
+                or not account.is_active
+                or not password_ok
+                or totp_step is None
+                or totp_replay
+            ):
+                if lock_key:
+                    cutoff = now - timedelta(minutes=5)
+                    attempts = [t for t in self._failed_attempts.get(lock_key, []) if t > cutoff]
+                    attempts.append(now)
+                    self._failed_attempts[lock_key] = attempts
+                    if len(attempts) >= 5:
+                        self._locked_until[lock_key] = now + timedelta(minutes=5)
+                if account is not None:
+                    reason = (
+                        "inactive"
+                        if not account.is_active
+                        else ("totp_replay" if totp_replay else "invalid_credentials")
+                    )
+                    await repo.add_audit_log(account.id, "LOGIN_FAILED", {"reason": reason})
+                    await uow.commit()
                 raise OperatorAuthDeniedError("Invalid operator credentials")
 
-            account.last_login_at = datetime.now(UTC)
+            self._failed_attempts.pop(lock_key, None)
+            self._locked_until.pop(lock_key, None)
+            self._used_totp_steps[account.id] = totp_step
+            account.last_login_at = now
             await repo.add_audit_log(
                 account.id,
                 "LOGIN",

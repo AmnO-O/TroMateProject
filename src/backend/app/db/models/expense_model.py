@@ -57,7 +57,7 @@ class Expense(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             unique=True,
             postgresql_where=text(
                 "utility_type IN ('ELECTRICITY', 'WATER') AND billing_period IS NOT NULL "
-                "AND status IN ('PENDING', 'CONFIRMED')"
+                "AND status IN ('PENDING', 'CONFIRMED', 'DISPUTED')"
             ),
         ),
     )

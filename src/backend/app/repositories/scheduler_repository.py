@@ -157,14 +157,27 @@ class SchedulerRepository(BaseRepository):
         result = await self._session.execute(stmt)
         return result.rowcount or 0
 
-    async def claim_due_jobs(self, now: datetime, *, limit: int = 20) -> list[ScheduledJob]:
-        """Claim due ``PENDING`` jobs using ``FOR UPDATE SKIP LOCKED``."""
+    async def claim_due_jobs(
+        self,
+        now: datetime,
+        *,
+        limit: int = 20,
+        lease_timeout: timedelta = timedelta(minutes=5),
+        max_attempts: int = 5,
+    ) -> list[ScheduledJob]:
+        """Claim due ``PENDING`` jobs or stale ``RUNNING`` jobs using ``FOR UPDATE SKIP LOCKED``."""
 
+        stale_before = now - lease_timeout
         stmt = (
             select(ScheduledJob)
             .where(
-                ScheduledJob.status == ScheduledJobStatus.PENDING,
-                ScheduledJob.run_at <= now,
+                or_(
+                    (ScheduledJob.status == ScheduledJobStatus.PENDING)
+                    & (ScheduledJob.run_at <= now),
+                    (ScheduledJob.status == ScheduledJobStatus.RUNNING)
+                    & (ScheduledJob.locked_at <= stale_before)
+                    & (ScheduledJob.attempts < max_attempts),
+                )
             )
             .order_by(ScheduledJob.run_at, ScheduledJob.id)
             .limit(limit)
@@ -172,6 +185,8 @@ class SchedulerRepository(BaseRepository):
         )
         jobs = list((await self._session.scalars(stmt)).all())
         for job in jobs:
+            if job.status == ScheduledJobStatus.RUNNING:
+                job.attempts += 1
             job.status = ScheduledJobStatus.RUNNING
             job.locked_at = now
         if jobs:

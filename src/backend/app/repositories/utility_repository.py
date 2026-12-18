@@ -111,7 +111,9 @@ class UtilityRepository(BaseRepository):
                 Expense.room_id == room_id,
                 Expense.utility_type == utility_type,
                 Expense.billing_period == billing_period,
-                Expense.status.in_((ExpenseStatus.PENDING, ExpenseStatus.CONFIRMED)),
+                Expense.status.in_(
+                    (ExpenseStatus.PENDING, ExpenseStatus.CONFIRMED, ExpenseStatus.DISPUTED)
+                ),
             )
             .order_by(Expense.created_at.desc())
             .limit(1)

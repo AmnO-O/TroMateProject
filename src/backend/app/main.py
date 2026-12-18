@@ -117,8 +117,6 @@ def create_app(
         notifier=TelegramSchedulerNotifier(
             bot_provider=lambda: getattr(app.state, "bot_engine", None)
         ),
-        vote_closer=room_settings_service.finalize_vote,
-        request_expirer=room_settings_service.expire_change_request,
     )
 
     app.state.image_store = image_store

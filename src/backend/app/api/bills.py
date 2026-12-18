@@ -10,14 +10,13 @@ from pydantic import BaseModel, Field
 
 from app.adapters.image_ocr import ImageOCRAdapter
 from app.adapters.image_store import MAX_IMAGE_BYTES, create_image_store
-from app.core.init_data import InitDataError, ValidatedInitData, validate_init_data
+from app.api import miniapp_deps
 from app.db.enums import ExpenseStatus, SourceType, SplitType, UtilityType
 from app.services.bill_and_draft_service import (
     DEFAULT_LEDGER_LIMIT,
     MAX_LEDGER_LIMIT,
     BillAndDraftService,
     BillExpenseItemInput,
-    DuplicateUtilityBillError,
     ExpenseSummary,
     FilteredLedgerResult,
     LandlordInvoiceScanResult,
@@ -32,58 +31,8 @@ router = APIRouter()
 _MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 512 * 1024
 
 
-def _validate_init_data(raw_init_data: str | None, request: Request) -> ValidatedInitData:
-    if not raw_init_data:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "code": "MISSING_INIT_DATA",
-                "message": "X-Telegram-Init-Data header is required",
-            },
-        )
-    settings = request.app.state.settings
-    try:
-        return validate_init_data(
-            raw_init_data,
-            settings.telegram_bot_token,
-            max_age_seconds=settings.miniapp_initdata_max_age_seconds,
-            max_length=settings.miniapp_initdata_max_length,
-        )
-    except InitDataError as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail={"code": exc.code, "message": exc.message},
-        ) from exc
-
-
-def _extract_chat_id(session: ValidatedInitData) -> int | None:
-    if session.chat and "id" in session.chat:
-        return int(session.chat["id"])
-    param = session.start_param or ""
-    try:
-        if param.startswith("room_"):
-            return int(param.removeprefix("room_"))
-        if param.startswith("expense_"):
-            return int(param.split("_")[2])
-    except (IndexError, ValueError):
-        return None
-    return None
-
-
 def _service_http_error(exc: ServiceError) -> HTTPException:
-    detail: dict[str, Any] = {"code": exc.code, "message": exc.message}
-    if isinstance(exc, DuplicateUtilityBillError):
-        detail["existing_expense_id"] = str(exc.existing_expense_id)
-    return HTTPException(status_code=exc.http_status, detail=detail)
-
-
-async def _sync_room(request: Request, chat_id: int, user_id: int) -> None:
-    engine = getattr(request.app.state, "bot_engine", None)
-    if engine is not None and hasattr(engine, "resolve_room"):
-        try:
-            await engine.resolve_room(chat_id, user_id=user_id)
-        except ServiceError as exc:
-            raise _service_http_error(exc) from exc
+    return miniapp_deps.service_http_error(exc)
 
 
 def _wake_delivery(request: Request) -> None:
@@ -99,45 +48,20 @@ async def _room_context(
     explicit_chat_id: int | None = None,
     sync_room: bool = True,
 ) -> tuple[int, int]:
-    session = _validate_init_data(init_data, request)
-    if not session.user or "id" not in session.user:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "MISSING_USER", "message": "initData does not identify a user"},
-        )
-    user_id = int(session.user["id"])
-    token_chat_id = _extract_chat_id(session)
-    if (
-        token_chat_id is not None
-        and explicit_chat_id is not None
-        and token_chat_id != explicit_chat_id
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail={"code": "ROOM_MISMATCH", "message": "chat_id does not match initData room"},
-        )
-    chat_id = token_chat_id if token_chat_id is not None else explicit_chat_id
-    if chat_id is None:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "code": "MISSING_ROOM_CONTEXT",
-                "message": "Room context is required (initData chat/start_param or chat_id)",
-            },
-        )
-    if sync_room:
-        await _sync_room(request, chat_id, user_id)
+    _, user_id, chat_id = await miniapp_deps.resolve_room_context(
+        init_data,
+        request,
+        chat_id=explicit_chat_id,
+        require_room=True,
+        sync=sync_room,
+    )
+    assert chat_id is not None
     return user_id, chat_id
 
 
 def _user_context(init_data: str | None, request: Request) -> int:
-    session = _validate_init_data(init_data, request)
-    if not session.user or "id" not in session.user:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "MISSING_USER", "message": "initData does not identify a user"},
-        )
-    return int(session.user["id"])
+    _, user_id = miniapp_deps.validate_session(init_data, request)
+    return user_id
 
 
 def _bill_service(request: Request) -> BillAndDraftService:
@@ -180,12 +104,7 @@ async def _parse_multipart_upload(request: Request) -> tuple[bytes, str, dict[st
                 "message": "Expected multipart/form-data upload",
             },
         )
-    body = await request.body()
-    if len(body) > _MAX_MULTIPART_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail={"code": "PAYLOAD_TOO_LARGE", "message": "Uploaded image exceeds size limit"},
-        )
+    body = await miniapp_deps.read_request_body_limited(request, _MAX_MULTIPART_BYTES)
     raw_msg = (
         b"Content-Type: "
         + content_type.encode("latin-1", errors="ignore")

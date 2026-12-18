@@ -440,18 +440,24 @@ class RoomSettingsService:
 
             active_members = await repo.list_active_members(room.id)
             active_ids = {m.id for m in active_members}
-            vote = await repo.add_vote(
-                WindowVote(
-                    room_id=room.id,
-                    opened_by_member_id=rep.id,
-                    source="REP_INIT",
-                    voting_period_minutes=voting_period_minutes,
-                    status=WindowVoteStatus.OPEN,
-                    ends_at=effective_now + period,
+            try:
+                vote = await repo.add_vote(
+                    WindowVote(
+                        room_id=room.id,
+                        opened_by_member_id=rep.id,
+                        source="REP_INIT",
+                        voting_period_minutes=voting_period_minutes,
+                        status=WindowVoteStatus.OPEN,
+                        ends_at=effective_now + period,
+                    )
                 )
-            )
+            except IntegrityError as exc:
+                raise ConflictError("Phòng đang có cuộc bỏ phiếu chưa kết thúc.") from exc
             summary = await self._build_vote_summary(repo, vote, active_ids, rep.id)
-            await uow.commit()
+            try:
+                await uow.commit()
+            except IntegrityError as exc:
+                raise ConflictError("Phòng đang có cuộc bỏ phiếu chưa kết thúc.") from exc
             return summary
 
     async def add_proposal(
@@ -622,15 +628,18 @@ class RoomSettingsService:
                         "Chưa hết thời gian chờ giữa các lần đề xuất thay đổi."
                     )
 
-            req = await repo.add_change_request(
-                WindowChangeRequest(
-                    room_id=room.id,
-                    requested_by_member_id=requester.id,
-                    reason=cleaned_reason,
-                    status=WindowRequestStatus.OPEN,
-                    ends_at=effective_now + self._durations.change_request_open_period,
+            try:
+                req = await repo.add_change_request(
+                    WindowChangeRequest(
+                        room_id=room.id,
+                        requested_by_member_id=requester.id,
+                        reason=cleaned_reason,
+                        status=WindowRequestStatus.OPEN,
+                        ends_at=effective_now + self._durations.change_request_open_period,
+                    )
                 )
-            )
+            except IntegrityError as exc:
+                raise ConflictError("Đang có một yêu cầu thay đổi thời gian chờ duyệt.") from exc
             await repo.add_agreement(
                 WindowChangeAgreement(request_id=req.id, member_id=requester.id)
             )
@@ -646,7 +655,10 @@ class RoomSettingsService:
                 if opened_vote is not None
                 else None
             )
-            await uow.commit()
+            try:
+                await uow.commit()
+            except IntegrityError as exc:
+                raise ConflictError("Đang có một yêu cầu thay đổi thời gian chờ duyệt.") from exc
             return ChangeRequestResult(request=req_summary, opened_vote=vote_summary)
 
     async def agree_change_request(
@@ -797,7 +809,10 @@ class RoomSettingsService:
                 (m for m in room.members if m.user.telegram_user_id == telegram_user_id),
                 None,
             )
-            if member is None or member.status == MemberStatus.LEFT:
+            if member is None or member.status in {
+                MemberStatus.LEFT,
+                MemberStatus.LEFT_PENDING_SETTLEMENT,
+            }:
                 return None
 
             expenses = await repo.list_blocking_expenses_for_member(room.id, member.id)

@@ -420,7 +420,7 @@ class AiogramEngine(BotEngine):
                     if room is not None:
                         room_id = room.id
                 if telegram_user_id is not None:
-                    user = await uow.users.get_by_telegram_id(telegram_user_id)
+                    user = await uow.rooms.get_user_by_telegram_id(telegram_user_id)
                     if user is not None:
                         user_id = user.id
                 session = getattr(uow, "_session", None) or getattr(uow, "session", None)
@@ -1168,8 +1168,8 @@ class AiogramEngine(BotEngine):
             ).strftime("%d/%m %H:%M")
             lines.append(
                 f"• 📝 Đang có đề xuất đổi thời gian (đến {ends_str}): "
-                f"{overview.active_change_request.supporter_count}/"
-                f"{overview.active_change_request.required_supporters} ủng hộ."
+                f"{overview.active_change_request.agreement_count}/"
+                f"{overview.active_change_request.required_count} ủng hộ."
             )
         elif overview.cooldown_until is not None:
             cd_str = overview.cooldown_until.astimezone(VIETNAM_TZ).strftime("%d/%m/%Y %H:%M")

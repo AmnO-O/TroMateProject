@@ -61,10 +61,10 @@ async def test_db_draft_lifecycle_and_scan_quota(uow_factory, tmp_path) -> None:
         image_store=LocalImageStore(tmp_path),
     )
 
-    scan = await service.scan_receipt(CHAT_ID, 1, b"jpg-bytes", "image/jpeg")
+    scan = await service.scan_receipt(CHAT_ID, 1, b"\xff\xd8\xff\xe0jpg-bytes", "image/jpeg")
     assert scan.scans_remaining == 9
     got_bytes, got_mime = await service.get_attachment_bytes(scan.attachment_id, 2)
-    assert got_bytes == b"jpg-bytes" and got_mime == "image/jpeg"
+    assert got_bytes == b"\xff\xd8\xff\xe0jpg-bytes" and got_mime == "image/jpeg"
 
     draft = await service.create_expense_or_draft(
         CHAT_ID,
@@ -118,7 +118,7 @@ async def test_db_uc04_meter_duplicate_and_uc11_ledger_cap(uow_factory, tmp_path
         CHAT_ID, 2, UtilityType.ELECTRICITY, unit_price=3500, last_reading=200
     )
     scan = await service.scan_utility_meter(
-        CHAT_ID, 2, UtilityType.ELECTRICITY, "2026-12", b"meter", "image/jpeg"
+        CHAT_ID, 2, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter", "image/jpeg"
     )
     assert scan.calculated_total == 175_000
 
@@ -139,7 +139,7 @@ async def test_db_uc04_meter_duplicate_and_uc11_ledger_cap(uow_factory, tmp_path
 
     with pytest.raises(DuplicateUtilityBillError):
         await service.scan_utility_meter(
-            CHAT_ID, 3, UtilityType.ELECTRICITY, "2026-12", b"meter2", "image/jpeg"
+            CHAT_ID, 3, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter2", "image/jpeg"
         )
 
     async with uow_factory() as uow:

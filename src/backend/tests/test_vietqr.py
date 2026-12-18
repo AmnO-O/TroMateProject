@@ -272,12 +272,12 @@ def test_vietqr_adapter_and_qr_rendering() -> None:
 
     assert result.svg.lstrip().startswith("<svg")
     assert "</svg>" in result.svg
-    assert "<path" in result.svg
-
-    assert result.png_data_uri is not None
-    assert result.png_data_uri.startswith("data:image/png;base64,")
-    png_bytes = base64.b64decode(result.png_data_uri.split(",", 1)[1])
-    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    if vietqr._import_segno() is not None:
+        assert "<path" in result.svg
+        assert result.png_data_uri is not None
+        assert result.png_data_uri.startswith("data:image/png;base64,")
+        png_bytes = base64.b64decode(result.png_data_uri.split(",", 1)[1])
+        assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_qr_renderer_graceful_fallback_without_segno(monkeypatch: pytest.MonkeyPatch) -> None:

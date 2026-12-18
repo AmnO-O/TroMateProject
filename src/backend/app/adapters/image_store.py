@@ -69,13 +69,23 @@ class IImageStore(Protocol):
     async def exists(self, object_key: str) -> bool: ...
 
 
+def _has_valid_image_signature(data: bytes, mime_type: str) -> bool:
+    if mime_type == "image/jpeg":
+        return data.startswith(b"\xff\xd8\xff")
+    if mime_type == "image/png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime_type == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return False
+
+
 def validate_image_upload(
     data: bytes,
     content_type: str,
     *,
     max_bytes: int = MAX_IMAGE_BYTES,
 ) -> str:
-    """Validate image payload size and MIME type, returning the normalized MIME type."""
+    """Validate image payload size, MIME type, and magic-byte signature."""
 
     normalized_mime = content_type.split(";", 1)[0].strip().lower()
     if normalized_mime not in ALLOWED_IMAGE_MIME_TYPES:
@@ -88,6 +98,10 @@ def validate_image_upload(
     if len(data) > max_bytes:
         raise ImageValidationError(
             f"Image payload size {len(data)} bytes exceeds maximum {max_bytes} bytes"
+        )
+    if not _has_valid_image_signature(data, normalized_mime):
+        raise ImageValidationError(
+            f"Image payload bytes do not match declared MIME type {normalized_mime!r}"
         )
     return normalized_mime
 

@@ -272,12 +272,12 @@ class Settings(DatabaseSettings, DurationSettings):
                 raise ValueError("PUBLIC_BASE_URL is required when AUTO_SET_WEBHOOK=true")
             if self.public_base_url and not self.public_base_url.startswith("https://"):
                 raise ValueError("PUBLIC_BASE_URL must use https outside the test environment")
-        if self.app_env == "production":
+        if self.app_env != "test":
             secret = self.operator_jwt_secret.strip()
             if secret == _DEV_OPERATOR_JWT_SECRET or len(secret) < 32:
                 raise ValueError(
                     "OPERATOR_JWT_SECRET must be set to a non-default secret of at least 32 "
-                    "characters when APP_ENV=production"
+                    "characters outside the test environment"
                 )
         return self
 

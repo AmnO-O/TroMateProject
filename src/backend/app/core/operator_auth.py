@@ -136,6 +136,42 @@ def generate_totp_code(secret: str, for_time: int | None = None) -> str:
     return f"{code_int:0{_TOTP_DIGITS}d}"
 
 
+def verify_totp_code_step(
+    secret: str,
+    code: str,
+    *,
+    window: int = 1,
+    for_time: int | None = None,
+) -> int | None:
+    """Verify a 6-digit TOTP code and return the matched time step, or ``None``."""
+
+    if not isinstance(code, str):
+        return None
+    normalized = code.strip()
+    if not _TOTP_CODE_RE.fullmatch(normalized):
+        return None
+    if window < 0:
+        raise ValueError("window must be non-negative")
+    try:
+        _decode_totp_secret(secret)
+    except ValueError:
+        return None
+
+    timestamp = int(time.time()) if for_time is None else int(for_time)
+    if timestamp < 0:
+        return None
+
+    matched_step: int | None = None
+    for delta in range(-window, window + 1):
+        step_time = timestamp + delta * _TOTP_STEP_SECONDS
+        if step_time < 0:
+            continue
+        candidate = generate_totp_code(secret, for_time=step_time)
+        if hmac.compare_digest(candidate, normalized):
+            matched_step = step_time // _TOTP_STEP_SECONDS
+    return matched_step
+
+
 def verify_totp_code(
     secret: str,
     code: str,
@@ -145,30 +181,9 @@ def verify_totp_code(
 ) -> bool:
     """Verify a 6-digit TOTP code allowing ``+-window`` 30-second time steps."""
 
-    if not isinstance(code, str):
-        return False
-    normalized = code.strip()
-    if not _TOTP_CODE_RE.fullmatch(normalized):
-        return False
-    if window < 0:
-        raise ValueError("window must be non-negative")
-    try:
-        _decode_totp_secret(secret)
-    except ValueError:
-        return False
-
-    timestamp = int(time.time()) if for_time is None else int(for_time)
-    if timestamp < 0:
-        return False
-
-    matched = False
-    for delta in range(-window, window + 1):
-        step_time = timestamp + delta * _TOTP_STEP_SECONDS
-        if step_time < 0:
-            continue
-        candidate = generate_totp_code(secret, for_time=step_time)
-        matched |= hmac.compare_digest(candidate, normalized)
-    return matched
+    return (
+        verify_totp_code_step(secret, code, window=window, for_time=for_time) is not None
+    )
 
 
 def build_totp_uri(username: str, secret: str, issuer: str = "TroMate Operator") -> str:
@@ -256,7 +271,10 @@ def verify_operator_token(
         raise OperatorTokenError("INVALID_TOKEN", "Malformed operator token")
 
     header_b64, payload_b64, sig_b64 = parts
-    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    try:
+        signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise OperatorTokenError("INVALID_TOKEN", "Malformed operator token") from exc
     expected_sig = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
     try:
         provided_sig = _b64url_decode(sig_b64)

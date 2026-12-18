@@ -186,7 +186,7 @@ class TelegramSchedulerNotifier:
         text = (
             f"✅ <b>Khoản chi đã tự động xác nhận</b>\n"
             f"• Nội dung: <b>{escape(expense.description)}</b>\n"
-            f"• Số tiền: <b>{format_vnd(expense.amount)}</b> (người trả: {payer_name})\n"
+            f"• Số tiền: <b>{format_vnd(expense.total_amount)}</b> (người trả: {payer_name})\n"
             f"Đã ghi nhận vào sổ công nợ của phòng."
         )
         await self._send_group(
@@ -206,7 +206,8 @@ class TelegramSchedulerNotifier:
         mentions = ", ".join(_mention_html(m) for m in pending_members) or "mọi người"
         text = (
             f"⏰ <b>Nhắc xác nhận khoản chi</b>\n"
-            f"• Nội dung: <b>{escape(expense.description)}</b> ({format_vnd(expense.amount)})\n"
+            f"• Nội dung: <b>{escape(expense.description)}</b> "
+            f"({format_vnd(expense.total_amount)})\n"
             f"• Còn lại: <b>{_format_remaining(remaining)}</b> trước khi tự động xác nhận.\n"
             f"• Chưa phản hồi: {mentions}"
         )
@@ -229,7 +230,8 @@ class TelegramSchedulerNotifier:
         creator_tag = _mention_html(creator, "Người tạo")
         text = (
             f"⚠️ <b>Nhắc xử lý khoản chi đang tranh chấp</b>\n"
-            f"• Nội dung: <b>{escape(expense.description)}</b> ({format_vnd(expense.amount)})\n"
+            f"• Nội dung: <b>{escape(expense.description)}</b> "
+            f"({format_vnd(expense.total_amount)})\n"
             f"• {creator_tag} vui lòng kiểm tra, chỉnh sửa hoặc hủy khoản chi trong Mini App."
         )
         await self._send_group(
@@ -251,24 +253,34 @@ class TelegramSchedulerNotifier:
     ) -> None:
         owed = abs(net_balance)
         prefix = "🔔" if stage <= 1 else "⏰"
+        member_tag = _mention_html(member)
         lines = [
             f"{prefix} <b>Nhắc thanh toán công nợ phòng {escape(room.name)}</b>",
-            f"Bạn đang có số dư cần trả là <b>{format_vnd(owed)}</b>.",
+            f"Chào {member_tag}, bạn đang có số dư cần trả là <b>{format_vnd(owed)}</b>.",
         ]
+        has_any_bank = any(t.recipient_has_bank_account for t in transfers)
         if transfers:
             lines.append("Gợi ý chuyển khoản:")
             for t in transfers:
+                suffix = "" if t.recipient_has_bank_account else " (chưa có STK ngân hàng)"
                 lines.append(
-                    f"• {escape(t.from_name)} → {escape(t.to_name)}: {format_vnd(t.amount)}"
+                    f"• {escape(t.from_name)} → {escape(t.to_name)}: "
+                    f"<b>{format_vnd(t.amount)}</b>{suffix}"
                 )
-        lines.append("Mở Mini App để quét mã VietQR và xác nhận thanh toán nhanh nhé.")
+        if has_any_bank:
+            lines.append("Mở Mini App để quét mã VietQR và xác nhận thanh toán nhanh nhé.")
+            btn_label = "💳 Thanh toán VietQR"
+        else:
+            lines.append(
+                "⚠️ Hiện chưa có thông tin ngân hàng của người nhận. "
+                "Vui lòng hỏi trực tiếp người nhận hoặc xem số dư phòng trong Mini App."
+            )
+            btn_label = "📱 Xem số dư phòng"
         await self._send_dm_or_group_fallback(
             member=member,
             chat_id=room.telegram_chat_id,
             text="\n".join(lines),
-            reply_markup=self._miniapp_keyboard(
-                room.telegram_chat_id, label="💳 Thanh toán VietQR"
-            ),
+            reply_markup=self._miniapp_keyboard(room.telegram_chat_id, label=btn_label),
         )
 
     async def notify_payment_confirm_reminder(

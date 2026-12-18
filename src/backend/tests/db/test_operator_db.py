@@ -59,7 +59,7 @@ async def test_operator_auth_and_audit_log_db(uow_factory) -> None:
                 )
             ).all()
         )
-        assert [log.action for log in logs] == ["LOGIN"]
+        assert [log.action for log in logs] == ["LOGIN_FAILED", "LOGIN"]
 
 
 async def test_usage_analytics_zero_pii_and_room_plan_db(uow_factory) -> None:
