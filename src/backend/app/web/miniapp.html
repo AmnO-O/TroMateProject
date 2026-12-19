@@ -1362,6 +1362,12 @@
         for (const t of balancePayload.transfers) {
           const row = document.createElement("div");
           row.className = "transfer-row";
+          const targetHex = String(t.to_member_id || "").replace(/-/g, "").toLowerCase();
+          if (state.payTargetHex && targetHex === state.payTargetHex) {
+            row.dataset.payTarget = "true";
+            row.style.borderLeft = "3px solid var(--brand, #1f6f68)";
+            row.style.paddingLeft = "10px";
+          }
           const info = document.createElement("div");
           const title = document.createElement("div");
           title.className = "row-title";
@@ -1693,6 +1699,11 @@
           await openExpense(session.start_param, session.bot_username);
           return;
         }
+        if (session.start_param?.startsWith("pay_")) {
+          const [, targetHex] = session.start_param.split("_");
+          state.activeTab = "balance";
+          state.payTargetHex = (targetHex || "").replace(/-/g, "").toLowerCase();
+        }
 
         setRaw(session);
         setStatus("Đã xác thực", "ok");
@@ -1741,6 +1752,14 @@
           if (!hasRoom) categoryCard.hidden = true;
           document.getElementById("expenses-card").hidden = !hasRoom;
           switchTab(state.activeTab);
+          if (state.payTargetHex) {
+            const targetRow = transfersEl.querySelector('[data-pay-target="true"]');
+            if (targetRow && typeof targetRow.scrollIntoView === "function") {
+              targetRow.scrollIntoView({ block: "nearest" });
+            } else if (!transfersBlock.hidden && typeof transfersBlock.scrollIntoView === "function") {
+              transfersBlock.scrollIntoView({ block: "nearest" });
+            }
+          }
         } catch (error) {
           showError("Lỗi kết nối khi tải dữ liệu phòng.", { error: String(error) });
         }

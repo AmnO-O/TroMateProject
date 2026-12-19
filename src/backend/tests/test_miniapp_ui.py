@@ -32,3 +32,4 @@ async def test_miniapp_serves_uc11_dashboard_and_design_tokens(client) -> None:
     assert 'id="error-card"' in html
     assert 'id="expense-modal"' in html
     assert 'id="expense-screen"' in html
+    assert 'startsWith("pay_")' in html
