@@ -531,3 +531,88 @@ async def test_s8_pay_deep_link_parsed_and_emitted_in_reminder() -> None:
     btn = sent[0][2].inline_keyboard[0][0]
     assert btn.text == "💳 Thanh toán VietQR"
     assert btn.url == f"https://t.me/tromate_bot?startapp=pay_{target_id.hex}_-100555"
+    assert "chưa ghi nhận đã thanh toán" in sent[0][1]
+
+
+@pytest.mark.asyncio
+async def test_scrum152_debt_reminder_en_and_per_transfer_buttons() -> None:
+    bot = MagicMock()
+    sent: list[tuple[int, str, object]] = []
+
+    async def fake_send(chat_id, text, reply_markup=None):
+        sent.append((chat_id, text, reply_markup))
+
+    bot.send_message = AsyncMock(side_effect=fake_send)
+    notifier = TelegramSchedulerNotifier(bot=bot, username="tromate_bot")
+    room = SimpleNamespace(telegram_chat_id=-100555, name="Room 401")
+    debtor = SimpleNamespace(
+        id=uuid.uuid4(),
+        user=SimpleNamespace(telegram_user_id=5551, display_name="Hung"),
+    )
+    an_id = uuid.uuid4()
+    binh_id = uuid.uuid4()
+    chi_id = uuid.uuid4()
+
+    # Multiple transfers (2 with bank details, 1 without) in English
+    await notifier.notify_debt_reminder(
+        room=room,
+        member=debtor,
+        stage=2,
+        net_balance=-350000,
+        transfers=(
+            SuggestedTransfer(
+                from_member_id=debtor.id,
+                from_name="Hung",
+                to_member_id=an_id,
+                to_name="An",
+                amount=100000,
+                recipient_has_bank_account=True,
+            ),
+            SuggestedTransfer(
+                from_member_id=debtor.id,
+                from_name="Hung",
+                to_member_id=binh_id,
+                to_name="Binh",
+                amount=150000,
+                recipient_has_bank_account=True,
+            ),
+            SuggestedTransfer(
+                from_member_id=debtor.id,
+                from_name="Hung",
+                to_member_id=chi_id,
+                to_name="Chi",
+                amount=100000,
+                recipient_has_bank_account=False,
+            ),
+        ),
+        locale="en",
+    )
+    assert "does not mark this transfer as paid" in sent[0][1]
+    assert "(no bank details yet)" in sent[0][1]
+    rows = sent[0][2].inline_keyboard
+    assert len(rows) == 2
+    assert rows[0][0].text == "💳 Pay An (100,000đ)"
+    assert rows[0][0].url == f"https://t.me/tromate_bot?startapp=pay_{an_id.hex}_-100555"
+    assert rows[1][0].text == "💳 Pay Binh (150,000đ)"
+    assert rows[1][0].url == f"https://t.me/tromate_bot?startapp=pay_{binh_id.hex}_-100555"
+
+    # No bank details fallback in English
+    await notifier.notify_debt_reminder(
+        room=room,
+        member=debtor,
+        stage=1,
+        net_balance=-100000,
+        transfers=(
+            SuggestedTransfer(
+                from_member_id=debtor.id,
+                from_name="Hung",
+                to_member_id=chi_id,
+                to_name="Chi",
+                amount=100000,
+                recipient_has_bank_account=False,
+            ),
+        ),
+        locale="en",
+    )
+    assert "not available yet" in sent[1][1]
+    assert sent[1][2].inline_keyboard[0][0].text == "📱 View room balances"
