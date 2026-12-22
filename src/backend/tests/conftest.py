@@ -21,6 +21,15 @@ from app.main import create_app
 from tests.helpers import TEST_BOT_TOKEN, TEST_WEBHOOK_SECRET
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--run-db-tests",
+        action="store_true",
+        default=False,
+        help="Allow integration tests to erase the disposable TEST_DATABASE_URL public schema.",
+    )
+
+
 class FakeEngine(BotEngine):
     name = "fake"
 

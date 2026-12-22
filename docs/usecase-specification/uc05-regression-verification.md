@@ -42,13 +42,20 @@ Run from `src/backend`:
 uv sync --all-extras
 uv run playwright install chromium
 uv run pytest --ignore=tests/db -k 'not e2e_latency_fallback_vs_gemini' -q
-uv run pytest tests/db -q
+uv run pytest tests/db --run-db-tests -q
 uv run ruff check .
 ```
 
 The DB fixture reads `TEST_DATABASE_URL` from the process environment first, then
-the backend `.env`. It resets the test database's `public` schema and refuses the
-application database.
+the backend `.env`. Schema reset requires explicit `--run-db-tests` on that run.
+It refuses application DB aliases after normalizing Neon pooler/direct endpoints,
+loopback addresses and default PostgreSQL ports. Other aliases may not be detectable;
+the opt-in must only be used with a separate disposable database.
+
+PR #34 safety-review follow-up: 12 safety tests passed; the 54 DB cases skipped
+without opt-in even with a URL configured. With opt-in, all four real PostgreSQL
+migration tests passed in 39.60 seconds. Safety tests mock reset/migration calls
+to verify absent consent and application aliases cannot reach destructive work.
 
 ## Results
 

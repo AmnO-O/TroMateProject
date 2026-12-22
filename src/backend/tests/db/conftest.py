@@ -2,13 +2,16 @@
 
 Set ``TEST_DATABASE_URL`` to an empty, disposable database (a local PostgreSQL or a Neon
 branch). Every run DROPS AND RECREATES its ``public`` schema. Tests here are skipped when
-the variable is not set, and refuse to run against the application ``DATABASE_URL``.
+``--run-db-tests`` is absent or the variable is not set, and refuse to run against
+the application ``DATABASE_URL``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
+import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -37,12 +40,24 @@ TEST_DATABASE_URL = os.environ.get(
 pytestmark = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL is not set")
 
 
+def _database_identity(raw_url: str) -> tuple[str, int, str | None]:
+    url, _ = build_async_url(raw_url)
+    host = (url.host or "").lower().rstrip(".")
+    if host.endswith(".neon.tech"):
+        host = re.sub(r"-pooler(?=\.)", "", host, count=1)
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if loopback:
+        host = "localhost"
+    return host, url.port or 5432, url.database
+
+
 def _same_database(a: str, b: str) -> bool:
     if not a or not b:
         return False
-    url_a, _ = build_async_url(a)
-    url_b, _ = build_async_url(b)
-    return (url_a.host, url_a.port, url_a.database) == (url_b.host, url_b.port, url_b.database)
+    return _database_identity(a) == _database_identity(b)
 
 
 def alembic_config(database_url: str) -> Config:
@@ -69,9 +84,11 @@ async def _reset_schema() -> None:
 
 
 @pytest.fixture(scope="session")
-def migrated_database() -> str:
+def migrated_database(request) -> str:
     """Recreate the schema once per session and run every Alembic migration."""
 
+    if not request.config.getoption("--run-db-tests"):
+        pytest.skip("DB tests erase their schema; explicitly opt in with --run-db-tests")
     if not TEST_DATABASE_URL:
         pytest.skip("TEST_DATABASE_URL is not set")
     if _same_database(TEST_DATABASE_URL, get_database_settings().database_url):
