@@ -329,8 +329,9 @@ class BillAndDraftService:
         telegram_user_id: int,
         *,
         require_active: bool = True,
+        lock_room: bool = False,
     ) -> tuple[Room, RoomMember]:
-        room = await uow.rooms.get_room_by_chat_id(chat_id)
+        room = await uow.rooms.get_room_by_chat_id(chat_id, for_update=lock_room)
         if room is None:
             raise NotFoundError("Không tìm thấy phòng trọ.")
         member = next(
@@ -1322,7 +1323,10 @@ class BillAndDraftService:
         effective_now = now or self._now_fn()
 
         async with self._uow_factory() as uow:
-            room, actor = await self._load_room_and_member(uow, chat_id, telegram_user_id)
+            # Serialize the duplicate check and insert with landlord invoice sharing.
+            room, actor = await self._load_room_and_member(
+                uow, chat_id, telegram_user_id, lock_room=True
+            )
             utility_repo = UtilityRepository(uow._session)
 
             if attachment_id is not None:
