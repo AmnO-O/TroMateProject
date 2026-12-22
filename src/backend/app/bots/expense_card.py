@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, timedelta, timezone
 from html import escape
 
@@ -15,6 +16,7 @@ from app.bots.interface import (
     build_draft_share_callback,
     build_draft_turn_off_callback,
 )
+from app.services.bill_and_draft_service import ExpenseSummary
 from app.services.durations import format_duration_vi
 
 _VN_TZ = timezone(timedelta(hours=7))
@@ -85,6 +87,74 @@ def render_draft_summary_html(summary: DraftSummaryDTO) -> str:
         )
 
     return "\n".join(lines)
+
+
+MAX_RECEIPT_ITEMS_SHOWN = 15
+
+
+def render_receipt_draft_html(draft: ExpenseSummary, scans_remaining: int | None = None) -> str:
+    """Format the UC03a reading and the proposed split for the member to check."""
+
+    receipt = draft.receipt or {}
+    lines = [
+        "🧾 <b>Kiểm tra hóa đơn (bản nháp)</b>",
+        "<i>So với ảnh rồi mới chia sẻ. Khoản chi chưa được ghi nhận.</i>",
+        "",
+        f"📝 <b>{escape(draft.description)}</b>",
+    ]
+    if receipt.get("merchant"):
+        lines.append(f"🏪 Nơi bán: {escape(receipt['merchant'][:100])}")
+    if receipt.get("date_text"):
+        lines.append(f"📅 Ngày: {escape(receipt['date_text'][:40])}")
+
+    items = receipt.get("line_items") or []
+    if items:
+        lines.append("<b>Các món đọc được:</b>")
+    for item in items[:MAX_RECEIPT_ITEMS_SHOWN]:
+        amount = "chưa đọc được" if item["amount"] is None else f"{item['amount']:,}đ"
+        lines.append(f"• {escape(item['description'][:80])}: {amount}")
+    if len(items) > MAX_RECEIPT_ITEMS_SHOWN:
+        lines.append(f"… và {len(items) - MAX_RECEIPT_ITEMS_SHOWN} món khác (xem trong Mini App)")
+
+    entered = " (bạn nhập)" if receipt.get("total_entered") else ""
+    lines.append(f"💰 Tổng tiền: <b>{draft.total_amount:,}đ</b>{entered}")
+    amounts = [item["amount"] for item in items]
+    if amounts and None not in amounts and sum(amounts) != draft.total_amount:
+        lines.append(f"⚠️ Các món cộng lại là {sum(amounts):,}đ, khác tổng tiền. Hãy kiểm tra lại.")
+    lines.extend(f"⚠️ {escape(warning[:200])}" for warning in receipt.get("warnings", [])[:3])
+
+    lines += [
+        f"🏷️ Danh mục: {escape(draft.category_name)}",
+        f"👤 Người trả: {escape(draft.payer_name)}",
+        "",
+        "<b>Chi tiết chia tiền:</b>",
+    ]
+    lines.extend(f"• {escape(s.display_name)}: {s.share_amount:,}đ" for s in draft.splits)
+    lines.append("\n🔒 Khoản chi từ ảnh luôn cần duyệt thủ công (BR02)")
+    if receipt.get("document_type") == "LANDLORD_INVOICE":
+        lines.append(
+            "ℹ️ Nếu đây là hóa đơn tiền trọ, trưởng phòng nên dùng "
+            "<b>Ghi hóa đơn chủ trọ</b> trong Mini App."
+        )
+    if scans_remaining is not None:
+        lines.append(f"<i>Còn {scans_remaining} lượt quét ảnh trong tháng.</i>")
+    return "\n".join(lines)
+
+
+def build_receipt_draft_keyboard(draft_id: uuid.UUID, edit_url: str) -> InlineKeyboardMarkup:
+    """Build the confirm, correct and cancel buttons of a receipt draft."""
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="✓ Đúng, chia sẻ", callback_data=f"dbdraft:share:{draft_id}"
+                ),
+                InlineKeyboardButton(text="✎ Sửa trong Mini App", url=edit_url),
+            ],
+            [InlineKeyboardButton(text="✕ Hủy", callback_data=f"dbdraft:cancel:{draft_id}")],
+        ]
+    )
 
 
 def build_draft_summary_keyboard(summary: DraftSummaryDTO) -> InlineKeyboardMarkup:
