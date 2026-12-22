@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from app.db.enums import SplitType
 from app.services.errors import ValidationError
+from app.services.split_math import compute_custom_ratio_shares, compute_equal_shares
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,24 +15,17 @@ class CreatedSplitLine:
     share_ratio: Decimal | None = None
 
 
-def allocate(total, payer, shares, method, names):
-    """BR05: apply VND rounding to the payer or first selected name."""
-    first = payer if payer in shares else min(shares, key=lambda k: (names[k].casefold(), k))
+def allocate(total, payer, shares, method):
+    """BR05: apply VND rounding to the payer or first listed participant."""
     ratios = {}
     if method == SplitType.EQUAL:
-        share, remainder = divmod(total, len(shares))
-        shares = dict.fromkeys(shares, share)
-        shares[first] += remainder
+        shares = compute_equal_shares(total, list(shares), payer_member_id=payer)
     elif method == SplitType.CUSTOM_RATIO:
-        # The form sends hundredths of a percent to avoid binary float rounding.
-        if min(shares.values()) <= 0 or sum(shares.values()) != 10_000:
-            raise ValidationError(
-                f"Tỷ lệ phải dương, còn {100 - sum(shares.values()) / 100:g}% cần phân bổ."
-            )
-        ratios = {k: Decimal(v) / 100 for k, v in shares.items()}
-        shares = {k: (total * v + 5000) // 10000 for k, v in shares.items()}
-        shares[first] += total - sum(shares.values())
-    if min(shares.values()) <= 0 or sum(shares.values()) != total:
+        if sum(shares.values()) != 10000:
+            raise ValidationError(f"Còn {100 - sum(shares.values()) / 100:g}% cần phân bổ.")
+        ratios = {key: Decimal(value) / 100 for key, value in shares.items()}
+        shares = compute_custom_ratio_shares(total, shares, payer_member_id=payer)
+    elif min(shares.values()) <= 0 or sum(shares.values()) != total:
         raise ValidationError(
             f"Mỗi phần phải dương, còn {total - sum(shares.values())} đ cần phân bổ."
         )

@@ -21,10 +21,10 @@ class Utility(BaseModel):
     unit_price: Amount | None = None
 
     def calculate(self, label, saved_price):
-        if self.previous is None and self.current is None and self.unit_price is None:
-            if self.amount is None:
-                raise ValidationError(f"Nhập tiền {label} hoặc chỉ số.")
-            return {"amount": self.amount}
+        if self.unit_price == 0:
+            raise ValidationError(f"Nhập đơn giá {label} lớn hơn 0.")
+        if self.amount is not None and (self.previous is None or self.current is None):
+            return self.model_dump(exclude_none=True)
         if self.previous is None or self.current is None or self.current < self.previous:
             raise ValidationError(
                 f"Kiểm tra chỉ số {label} cũ ({self.previous}) và mới ({self.current})."
@@ -60,7 +60,7 @@ class Invoice(BaseModel):
     split_type: SplitType = SplitType.EQUAL
     shares: dict[UUID, Amount] = Field(default_factory=dict)
 
-    def breakdown(self, room):
+    def breakdown(self, prices):
         if any(not name.strip() for name in self.surcharges):
             raise ValidationError("Nhập tên phụ phí.")
         total = self.rent + sum(self.surcharges.values())
@@ -70,7 +70,7 @@ class Invoice(BaseModel):
             line = getattr(self, key)
             if line is None:
                 continue
-            item = line.calculate(label, getattr(room, key + "_price"))
+            item = line.calculate(label, prices.get(key))
             result[key] = item
             total += item["amount"]
             if "expected" in item and item["expected"] != item["amount"]:
@@ -92,5 +92,5 @@ class Invoice(BaseModel):
         if self.split_type != SplitType.EQUAL and self.shares.keys() != set(ids):
             raise ValidationError("Nhập phần chia của từng người đã chọn.")
         values = {key: self.shares.get(key, 0) for key in ids}
-        amounts, ratios = allocate(total, payer, values, self.split_type, names)
+        amounts, ratios = allocate(total, payer, values, self.split_type)
         return tuple(CreatedSplitLine(k, names[k], v, ratios.get(k)) for k, v in amounts.items())

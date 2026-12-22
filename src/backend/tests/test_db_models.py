@@ -7,7 +7,24 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import CheckConstraint
 
-from app.db.models import Base, Expense, LedgerEntry, Room
+from app.db.enums import (
+    MemberStatus,
+    PaymentStatus,
+    ScheduledJobStatus,
+    ScheduledJobType,
+    UtilityType,
+    WindowRequestStatus,
+    WindowVoteStatus,
+)
+from app.db.models import (
+    Base,
+    Expense,
+    LedgerEntry,
+    Payment,
+    Room,
+    RoomMember,
+    ScheduledJob,
+)
 from app.repositories import LedgerRepository
 
 EXPECTED_TABLES = {
@@ -15,6 +32,7 @@ EXPECTED_TABLES = {
     "bank_accounts",
     "rooms",
     "room_members",
+    "room_utility_settings",
     "categories",
     "attachments",
     "expenses",
@@ -25,6 +43,14 @@ EXPECTED_TABLES = {
     "ledger_entries",
     "usage_events",
     "webhook_state",
+    "window_votes",
+    "window_vote_proposals",
+    "window_vote_ballots",
+    "window_change_requests",
+    "window_change_agreements",
+    "scheduled_jobs",
+    "operator_accounts",
+    "operator_audit_logs",
 }
 
 
@@ -89,7 +115,9 @@ def test_alembic_single_head_for_v3_room_window() -> None:
     script = ScriptDirectory.from_config(config)
 
     assert script.get_heads() == ["uc04invoice"]
-    assert script.get_revision("uc04invoice").down_revision == "uc05soloshare"
+    assert script.get_revision("uc04invoice").down_revision == "20261218pr37idx"
+    assert script.get_revision("20261218pr37idx").down_revision == "20261214core"
+    assert script.get_revision("20261214core").down_revision == "uc05soloshare"
     assert script.get_revision("uc05soloshare").down_revision == "scrum138window"
     assert script.get_revision("scrum138window").down_revision == "uc05creatorvote"
     assert script.get_revision("uc05creatorvote").down_revision == "uc05delivery"
@@ -98,3 +126,42 @@ def test_alembic_single_head_for_v3_room_window() -> None:
     rev = script.get_revision("a3c7e91f4b20")
     assert rev is not None
     assert rev.down_revision == "bd5bbd1d9957"
+
+
+def test_new_enums_and_schema_columns() -> None:
+    assert "review_default_action" not in set(Room.__table__.c.keys())
+    assert {"scans_reset_at", "ocr_error_count_window", "ocr_error_window_start"} <= set(
+        Room.__table__.c.keys()
+    )
+    assert {"status", "left_at", "debt_since", "debt_reminder_stage"} <= set(
+        RoomMember.__table__.c.keys()
+    )
+    assert {
+        "utility_type",
+        "billing_period",
+        "meter_prev_reading",
+        "meter_curr_reading",
+        "meter_unit_price",
+        "auto_confirm_disabled",
+        "draft_message_id",
+    } <= set(Expense.__table__.c.keys())
+    assert {
+        "reference_code",
+        "transaction_ref",
+        "dispute_note",
+        "cancelled_at",
+        "cancelled_by_member_id",
+        "reminder_sent_at",
+    } <= set(Payment.__table__.c.keys())
+    assert "uq_expenses_utility_billing_period" in {idx.name for idx in Expense.__table__.indexes}
+    assert set(MemberStatus) == {"ACTIVE", "LEFT_PENDING_SETTLEMENT", "LEFT"}
+    assert set(PaymentStatus) == {"PENDING", "PAID", "UNDER_REVIEW", "RECEIVED", "CANCELLED"}
+    assert set(UtilityType) == {"ELECTRICITY", "WATER", "RENT", "INTERNET", "OTHER"}
+    assert set(WindowVoteStatus) == {"OPEN", "ADOPTED", "FAILED"}
+    assert set(WindowRequestStatus) == {"OPEN", "APPROVED", "EXPIRED"}
+    assert set(ScheduledJobStatus) == {"PENDING", "RUNNING", "DONE", "CANCELLED", "FAILED"}
+    assert "DEBT_REMINDER_24H" in set(ScheduledJobType)
+    assert ScheduledJob.__table__.c.job_type.type.length >= max(
+        len(v.value) for v in ScheduledJobType
+    )
+    assert RoomMember.__table__.c.status.type.length >= max(len(v.value) for v in MemberStatus)

@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -7,7 +6,7 @@ from pydantic import ValidationError as InvalidInput
 from app.services.errors import ValidationError
 from app.services.invoice import Invoice
 
-ROOM = SimpleNamespace(electricity_price=None, water_price=15000)
+PRICES = {"water": 15000}
 IDS = [uuid4() for _ in range(4)]
 NAMES = dict(zip(IDS, ["Minh", "Lan", "Huy", "An"], strict=True))
 
@@ -18,7 +17,7 @@ def bill(**values):
 
 def test_tc02_rent_invoice():
     data = bill(surcharges={"Phí dịch vụ": 200000}, printed_total=4200000)
-    total = data.breakdown(ROOM)["total"]
+    total = data.breakdown(PRICES)["total"]
     assert total == 4200000
     assert [s.share_amount for s in data.split(total, IDS[0], NAMES)] == [1050000] * 4
 
@@ -26,13 +25,13 @@ def test_tc02_rent_invoice():
 def test_tc04_correction_and_meter_comparison():
     data = bill(electricity=dict(previous=1250, current=1380), water=dict(previous=50, current=68))
     with pytest.raises(ValidationError, match="đơn giá"):
-        data.breakdown(ROOM)
+        data.breakdown(PRICES)
     data.electricity.unit_price = 5000
-    result = data.breakdown(ROOM)
+    result = data.breakdown(PRICES)
     assert result["total"] == 4920000
     assert result["water"]["amount"] == 270000
     data.electricity.amount = 640000
-    result = data.breakdown(ROOM)
+    result = data.breakdown(PRICES)
     assert result["total"] == 4910000 and result["warnings"]
     assert result["electricity"]["expected"] == 650000
 
@@ -49,7 +48,7 @@ def test_tc04_correction_and_meter_comparison():
 )
 def test_invalid_charges(values):
     with pytest.raises(ValidationError):
-        bill(**values).breakdown(ROOM)
+        bill(**values).breakdown(PRICES)
 
 
 @pytest.mark.parametrize("amount", [-1, 1.5, True, "5000"])
@@ -90,3 +89,28 @@ def test_invalid_custom_split():
     data.participants = IDS[:2]
     with pytest.raises(ValidationError):
         data.split(100, IDS[0], NAMES)
+
+
+@pytest.mark.parametrize("extra", [{"unit_price": 5000}, {"current": 1380}, {"previous": 1250}])
+def test_amount_survives_partial_meter_data(extra):
+    line = dict(amount=650000, **extra)
+    result = bill(electricity=line).breakdown(PRICES)
+    assert result["electricity"] == line
+    assert result["total"] == 4650000 and not result["warnings"]
+
+
+@pytest.mark.parametrize("ratio", [False, True])
+def test_nonparticipant_payer_remainder_follows_input_order(ratio):
+    selected = IDS[:3]
+    data = bill(
+        participants=selected,
+        **(
+            dict(
+                split_type="CUSTOM_RATIO",
+                shares=dict(zip(selected, [3334, 3333, 3333], strict=True)),
+            )
+            if ratio
+            else {}
+        ),
+    )
+    assert [s.share_amount for s in data.split(100, IDS[3], NAMES)] == [34, 33, 33]

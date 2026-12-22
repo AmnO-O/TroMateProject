@@ -37,7 +37,12 @@ sharing. A meter discrepancy shows a warning and retains the invoice amount.
 Explicit tariffs are saved at share time. To save a price independently
 without sharing a bill, use **Lưu riêng đơn giá** or send
 `PUT /api/miniapp/invoice/tariff` with `{"utility":"water","price":15000}`.
-A cancelled invoice frees the period.
+Invoices use the same room tariffs and billing periods as standalone meter bills.
+A live invoice blocks separate billing of its included utilities for that month,
+and vice versa. Cancellation releases the period. Only active members can be
+selected. When an amount is present but readings are incomplete, the amount
+is kept without a meter comparison. Confirmation advances each supplied
+current reading unless a newer period has already been recorded.
 
 Omit `participants` for all members or supply member UUIDs. Changing selection
 resets the form to `EQUAL`. For `CUSTOM_AMOUNT` or `CUSTOM_RATIO`, supply
@@ -45,7 +50,9 @@ resets the form to `EQUAL`. For `CUSTOM_AMOUNT` or `CUSTOM_RATIO`, supply
 Include at least one reviewer other than the payer.
 
 Run `uv run pytest tests/test_uc04_invoice.py tests/db/test_uc04_invoice.py`
-with a disposable `TEST_DATABASE_URL` for the database case.
+with a disposable `TEST_DATABASE_URL` for database tests. With Node.js, Playwright
+and Chrome installed, run `node --test tests/uc04_invoice_browser.cjs` to verify
+that rechecking the dashboard during initialization preserves utility amounts.
 
 ## What is included
 

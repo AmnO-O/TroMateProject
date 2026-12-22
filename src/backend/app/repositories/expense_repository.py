@@ -38,7 +38,8 @@ class ExpenseRepository(BaseRepository):
     async def invoice_for_period(self, room_id: uuid.UUID, period: str) -> Expense | None:
         stmt = select(Expense).where(
             Expense.room_id == room_id,
-            Expense.invoice_period == period,
+            Expense.billing_period == period,
+            Expense.invoice_details.is_not(None),
             Expense.status != ExpenseStatus.CANCELLED,
         )
         return await self._session.scalar(stmt)

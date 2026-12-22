@@ -25,6 +25,9 @@ PRODUCTION = {
     "dispute_reminder_interval_minutes": 4320,
     "deadline_reminder_before_minutes": 1440,
     "deadline_reminder_min_window_minutes": 1440,
+    "debt_reminder_first_minutes": 1440,
+    "debt_reminder_second_minutes": 2880,
+    "payment_confirm_reminder_minutes": 1440,
 }
 
 # Test Plan v1.2, section 3 "Test configuration".
@@ -39,6 +42,9 @@ TEST_ENV = {
     "DISPUTE_REMINDER_INTERVAL_MINUTES": "10",
     "DEADLINE_REMINDER_BEFORE_MINUTES": "5",
     "DEADLINE_REMINDER_MIN_WINDOW_MINUTES": "5",
+    "DEBT_REMINDER_FIRST_MINUTES": "5",
+    "DEBT_REMINDER_SECOND_MINUTES": "10",
+    "PAYMENT_CONFIRM_REMINDER_MINUTES": "5",
 }
 
 
@@ -226,3 +232,38 @@ async def test_five_minute_window_is_latched_and_survives_room_change() -> None:
     assert created.review_window_minutes == 5
     assert created.review_deadline == shared_at + timedelta(minutes=5)
     assert expense_repo.saved[0].review_deadline == shared_at + timedelta(minutes=5)
+
+
+def test_production_rejects_default_or_short_operator_jwt_secret() -> None:
+    with pytest.raises(PydanticValidationError, match="OPERATOR_JWT_SECRET"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            public_base_url="https://tromate.example.com",
+            auto_set_webhook=False,
+            telegram_bot_token=TEST_BOT_TOKEN,
+            telegram_webhook_secret=TEST_WEBHOOK_SECRET,
+        )
+    with pytest.raises(PydanticValidationError, match="OPERATOR_JWT_SECRET"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            public_base_url="https://tromate.example.com",
+            auto_set_webhook=False,
+            telegram_bot_token=TEST_BOT_TOKEN,
+            telegram_webhook_secret=TEST_WEBHOOK_SECRET,
+            operator_jwt_secret="too-short",
+        )
+    ok = Settings(
+        _env_file=None,
+        app_env="production",
+        public_base_url="https://tromate.example.com",
+        auto_set_webhook=False,
+        telegram_bot_token=TEST_BOT_TOKEN,
+        telegram_webhook_secret=TEST_WEBHOOK_SECRET,
+        operator_jwt_secret="x" * 32,
+    )
+    assert ok.gemini_meter_model == "gemini-3.5-flash"
+    assert ok.image_storage_backend == "local"
+    assert ok.scheduler_poll_interval_seconds == 15
+    assert ok.paddle_ocr_enabled is True

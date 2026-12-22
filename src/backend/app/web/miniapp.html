@@ -833,7 +833,8 @@
       async function setupInvoice() {
         const form = document.getElementById("invoice-form");
         const card = document.getElementById("invoice-card");
-        if (!card.hidden) return;
+        if (!card.hidden || card.dataset.initializing) return;
+        card.dataset.initializing = "true";
         const share = form.querySelector("#bill-share");
         const output = form.querySelector("#bill-result");
         const fields = form.elements;
@@ -855,6 +856,7 @@
         let room;
         try { room = await post(); }
         catch (error) { console.warn(error.message); return; }
+        finally { delete card.dataset.initializing; }
         card.hidden = false;
         function reset() {
           revision++;
