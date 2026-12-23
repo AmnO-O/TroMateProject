@@ -1096,3 +1096,45 @@ async def test_bills_router_endpoints_end_to_end(settings, tmp_path) -> None:
         assert ledger_res.status_code == 200
         assert ledger_res.json()["history_limited"] is True
         assert len(ledger_res.json()["expenses"]) == 2
+        versions_by_desc = {
+            exp["description"]: exp["version"] for exp in ledger_res.json()["expenses"]
+        }
+        assert versions_by_desc == {"Circle K": 3, "Tiền nước T12": 1}
+
+
+def test_ledger_payload_exposes_expense_version() -> None:
+    from app.api.bills import _ledger_payload
+    from app.services.bill_and_draft_service import FilteredLedgerResult, LedgerItemInfo
+
+    now = datetime.now(UTC)
+    result = FilteredLedgerResult(
+        room_id=uuid.uuid4(),
+        room_name="Phòng 203",
+        plan_type=PlanType.FREE,
+        period=None,
+        history_limited=False,
+        total_confirmed_spending=0,
+        category_breakdown=(),
+        expenses=(
+            LedgerItemInfo(
+                expense_id=uuid.uuid4(),
+                description="Tiền điện",
+                total_amount=200_000,
+                category_id=uuid.uuid4(),
+                category_name="Utilities",
+                payer_member_id=uuid.uuid4(),
+                payer_name="Nam",
+                status=ExpenseStatus.PENDING,
+                source_type=SourceType.TEXT,
+                utility_type=None,
+                billing_period=None,
+                receipt_attachment_id=None,
+                viewer_share=100_000,
+                created_at=now,
+                confirmed_at=None,
+                version=3,
+            ),
+        ),
+    )
+    payload = _ledger_payload(result)
+    assert payload["expenses"][0]["version"] == 3

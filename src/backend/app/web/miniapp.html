@@ -1897,10 +1897,10 @@
           mainTabs.hidden = false;
           renderPeriod(balance, expenseList);
           renderBalance(balance, expenseList);
+          populateFilterOptions(expenseList);
           renderCategories(expenseList);
           renderCategoryChips(expenseList);
           renderRecent(expenseList);
-          populateFilterOptions(expenseList);
           renderHistoryCap();
           renderExpenses();
           const hasRoom = Boolean(balance.room);
@@ -2107,9 +2107,9 @@
           state.expenses = await fetchLedger();
           renderPeriod(state.balance, state.expenses);
           renderBalance(state.balance, state.expenses);
+          populateFilterOptions(state.expenses);
           renderCategoryChips(state.expenses);
           renderRecent(state.expenses);
-          populateFilterOptions(state.expenses);
           renderCategories(state.expenses);
           renderHistoryCap();
           renderExpenses();
