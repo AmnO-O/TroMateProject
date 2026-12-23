@@ -117,6 +117,12 @@ class FakeExpenseRepo:
     async def get(self, expense_id: uuid.UUID, *, for_update: bool = False) -> Expense | None:
         return self._s.expenses.get(expense_id)
 
+    async def get_by_attachment(self, attachment_id: uuid.UUID) -> Expense | None:
+        return next(
+            (e for e in self._s.expenses.values() if e.receipt_attachment_id == attachment_id),
+            None,
+        )
+
     async def add(self, expense: Expense) -> Expense:
         if expense.id is None:
             expense.id = uuid.uuid4()

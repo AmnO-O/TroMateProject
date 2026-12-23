@@ -460,3 +460,26 @@ async def test_both_gemini_and_paddle_unavailable_returns_graceful_manual_fallba
     assert meter_res.document_type == "ELECTRICITY_METER"
     assert meter_res.missing_fields == ["meter_reading"]
     assert "thủ công" in meter_res.warnings[0]
+
+
+@pytest.mark.parametrize(("statuses", "engine"), [([503, 200], "gemini"), ([429, 503], "none")])
+async def test_busy_gemini_is_retried_once(monkeypatch, caplog, statuses, engine) -> None:
+    monkeypatch.setattr("app.adapters.image_ocr._BUSY_RETRY_DELAY_S", 0)
+    calls = iter(statuses)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        status = next(calls)
+        body = {"status": "OK", "document_type": "RECEIPT", "total_amount": 91000}
+        return _gemini_response(body) if status == 200 else httpx.Response(status)
+
+    async def no_fallback(*_: Any, **__: Any) -> None:
+        return None
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = ImageOCRAdapter(
+            api_key="k", client=client, paddle_fallback=types.SimpleNamespace(extract=no_fallback)
+        )
+        result = await adapter.extract(b"jpeg")
+    assert result.engine_used.startswith(engine)
+    assert next(calls, None) is None
+    assert ("HTTP 503" in caplog.text) == (engine == "none")

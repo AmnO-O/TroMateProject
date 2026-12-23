@@ -19,6 +19,7 @@ from app.services.bill_and_draft_service import (
     FilteredLedgerResult,
     LandlordInvoiceScanResult,
     MeterScanResult,
+    ReceiptItemEdit,
     ScanReviewResult,
     UtilitySettingInfo,
 )
@@ -159,6 +160,11 @@ class CreateExpenseRequest(BaseModel):
     chat_id: int | None = None
 
 
+class ReceiptItemPayload(BaseModel):
+    description: str = Field(min_length=1, max_length=200)
+    amount: int | None = Field(default=None, ge=0, le=9_007_199_254_740_991)
+
+
 class UpdateDraftRequest(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=500)
     total_amount: int | None = Field(default=None, gt=0, le=9_007_199_254_740_991)
@@ -169,6 +175,7 @@ class UpdateDraftRequest(BaseModel):
     shares: dict[UUID, int] | None = None
     auto_confirm_enabled: bool | None = None
     receipt_attachment_id: UUID | None = None
+    line_items: list[ReceiptItemPayload] | None = Field(default=None, max_length=100)
     chat_id: int | None = None
 
 
@@ -249,6 +256,7 @@ def _expense_payload(summary: ExpenseSummary) -> dict[str, Any]:
         "meter_unit_price": summary.meter_unit_price,
         "created_at": summary.created_at.isoformat(),
         "confirmed_at": summary.confirmed_at.isoformat() if summary.confirmed_at else None,
+        "receipt": summary.receipt,
     }
 
 
@@ -492,6 +500,11 @@ async def update_draft(
             participant_member_ids=payload.participant_member_ids,
             shares=payload.shares,
             auto_confirm_enabled=payload.auto_confirm_enabled,
+            line_items=(
+                [ReceiptItemEdit(item.description, item.amount) for item in payload.line_items]
+                if payload.line_items is not None
+                else None
+            ),
             receipt_attachment_id=payload.receipt_attachment_id,
         )
     except ServiceError as exc:

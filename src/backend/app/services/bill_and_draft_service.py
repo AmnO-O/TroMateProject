@@ -5,11 +5,13 @@ from __future__ import annotations
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
+from app.adapters.ai_extraction import AIExtractionAdapter
 from app.adapters.image_ocr import (
     ImageOCRAdapter,
     ImageOCRResult,
@@ -25,6 +27,7 @@ from app.adapters.image_store import (
     build_object_key,
     validate_image_upload,
 )
+from app.adapters.vnd_parser import extract_expense_fallback
 from app.db.enums import (
     ApprovalDecision,
     ExpenseStatus,
@@ -49,7 +52,7 @@ from app.db.models import (
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.repositories.utility_repository import CategorySpendRow, UtilityRepository
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
-from app.services.expense_parser import ExpenseParser
+from app.services.expense_parser import ExpenseParser, MemberContext, normalize_vnd_amount
 from app.services.expense_service import resolve_auto_confirm_window
 from app.services.room_service import RoomService
 from app.services.split_math import compute_custom_ratio_shares, compute_equal_shares
@@ -123,6 +126,14 @@ class ExpenseSummary:
     meter_unit_price: int | None
     created_at: datetime
     confirmed_at: datetime | None
+    # UC03a reading behind a receipt draft (merchant, date, items, total as printed).
+    receipt: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptItemEdit:
+    description: str
+    amount: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,12 +323,14 @@ class BillAndDraftService:
         expense_parser: ExpenseParser | None = None,
         room_service: RoomService | None = None,
         *,
+        caption_extractor: AIExtractionAdapter | None = None,
         now_fn: Callable[[], datetime] | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._ocr_adapter = ocr_adapter or ImageOCRAdapter()
         self._image_store = image_store or LocalImageStore(Path("storage"))
         self._expense_parser = expense_parser or ExpenseParser()
+        self._caption_extractor = caption_extractor or AIExtractionAdapter()
         self._room_service = room_service or RoomService(uow_factory=uow_factory)
         self._now_fn = now_fn or (lambda: datetime.now(UTC))
 
@@ -571,6 +584,7 @@ class BillAndDraftService:
         *,
         category_name: str,
         members_by_id: dict[uuid.UUID, RoomMember],
+        receipt: dict[str, Any] | None = None,
     ) -> ExpenseSummary:
         def _name(mid: uuid.UUID) -> str:
             m = members_by_id.get(mid)
@@ -610,6 +624,7 @@ class BillAndDraftService:
             meter_unit_price=expense.meter_unit_price,
             created_at=expense.created_at,
             confirmed_at=expense.confirmed_at,
+            receipt=receipt,
         )
 
     # --- Receipt Scan (UC01-AF01/AF02, UC03a) --------------------------------
@@ -656,12 +671,33 @@ class BillAndDraftService:
             )
             category = await self._resolve_category(uow, room.id, category_name=hint_name)
             cleaned_caption = caption.strip()
-            description = (
-                cleaned_caption
-                or ocr_result.merchant
+            receipt_name = (
+                ocr_result.merchant
                 or (ocr_result.line_items[0].description if len(ocr_result.line_items) == 1 else "")
                 or "Chi tiêu từ hóa đơn"
             )
+            description = cleaned_caption or receipt_name
+            if ocr_result.counts_towards_quota:
+                # Kept so a partly read receipt can be completed without spending another scan.
+                attachment.scan_details = {
+                    "document_type": ocr_result.document_type,
+                    "total_amount": ocr_result.total_amount or None,
+                    "total_entered": False,
+                    "merchant": ocr_result.merchant,
+                    "date_text": ocr_result.date_text,
+                    "receipt_name": receipt_name,
+                    "category_name": category.name,
+                    "caption": cleaned_caption,
+                    "line_items": [
+                        {
+                            "description": item.description[:200],
+                            "amount": item.amount,
+                            "entered": False,
+                        }
+                        for item in ocr_result.line_items[:100]
+                    ],
+                    "warnings": list(ocr_result.warnings),
+                }
             await uow.commit()
 
         return ScanReviewResult(
@@ -684,6 +720,111 @@ class BillAndDraftService:
             caption=cleaned_caption,
         )
 
+    async def create_receipt_draft(
+        self,
+        chat_id: int,
+        telegram_user_id: int,
+        attachment_id: uuid.UUID,
+        *,
+        reply: str | None = None,
+    ) -> ExpenseSummary:
+        """Turn a scanned receipt and its caption into a DRAFT for the member to review.
+
+        ``reply`` is the member's answer when the scan could not be used as is: the total when it
+        was unreadable (UC03a-AF02), otherwise a corrected caption (UC03b-AF02). Raises
+        ``RECEIPT_TOTAL_REQUIRED`` or ``RECEIPT_CAPTION_INVALID`` when another answer is needed.
+        """
+
+        async with self._uow_factory() as uow:
+            room, actor = await self._load_room_and_member(uow, chat_id, telegram_user_id)
+            attachment = await UtilityRepository(uow._session).get_attachment(attachment_id)
+            if attachment is None or attachment.room_id != room.id or not attachment.scan_details:
+                raise NotFoundError("Không tìm thấy ảnh hóa đơn đã quét.")
+            if attachment.uploaded_by_member_id != actor.id:
+                raise PermissionDeniedError("Chỉ người gửi ảnh mới có thể bổ sung hóa đơn này.")
+            if await uow.expenses.get_by_attachment(attachment.id) is not None:
+                raise ConflictError("Ảnh hóa đơn này đã được dùng cho một khoản chi.")
+
+            details = dict(attachment.scan_details)
+            if details["total_amount"] is None:
+                # The caption may already state the total the photo does not show.
+                stated = extract_expense_fallback(details["caption"] if reply is None else reply)
+                if stated is None or stated.split_type != SplitType.EQUAL:
+                    raise ValidationError(
+                        "Chưa đọc được tổng tiền trên hóa đơn.", code="RECEIPT_TOTAL_REQUIRED"
+                    )
+                details["total_amount"] = normalize_vnd_amount(stated.raw_amount)
+                details["total_entered"] = True
+            elif reply is not None:
+                details["caption"] = reply.strip()
+            attachment.scan_details = details
+            members = [
+                MemberContext(m.id, m.user.display_name, m.user.username)
+                for m in self._active_members_map(room).values()
+            ]
+            sender_id = actor.id
+            await uow.commit()
+
+        proposal = await self._interpret_caption(details, sender_id, members)
+        summary = await self.create_expense_or_draft(
+            chat_id,
+            telegram_user_id,
+            total_amount=details["total_amount"],
+            source_type=SourceType.PHOTO,
+            receipt_attachment_id=attachment_id,
+            auto_confirm_enabled=False,
+            as_draft=True,
+            **proposal,
+        )
+        return replace(summary, receipt=details)
+
+    async def _interpret_caption(
+        self, details: dict[str, Any], sender_id: uuid.UUID, members: list[MemberContext]
+    ) -> dict[str, Any]:
+        """UC03b on the caption: description, category and split. The receipt sets the total."""
+
+        caption, total = details["caption"], details["total_amount"]
+        proposal: dict[str, Any] = {
+            "description": details["receipt_name"][:500],
+            "category_name": details["category_name"],
+        }
+        if not caption:
+            return proposal
+        named = self._expense_parser.match_name_list(
+            caption, sender_member_id=sender_id, room_members=members
+        )
+        if named:
+            return proposal | {"participant_member_ids": named}
+
+        try:
+            stated = extract_expense_fallback(caption)
+            repeats_total = stated and normalize_vnd_amount(stated.raw_amount) == total
+            raw = await self._caption_extractor.extract(
+                caption if repeats_total else f"{total}đ {caption}"
+            )
+            if raw is None:
+                return proposal | {"description": caption[:500]}
+            parsed = self._expense_parser.parse(
+                replace(raw, raw_amount=str(total)),
+                sender_member_id=sender_id,
+                room_members=members,
+            )
+        except ValidationError as exc:
+            if exc.code == "BR01_PAYER_MUST_BE_CREATOR":
+                raise
+            raise ValidationError(exc.message, code="RECEIPT_CAPTION_INVALID") from exc
+
+        if parsed.description != "Chi tiêu chung":
+            proposal["description"] = parsed.description[:500]
+        if proposal["category_name"] == "Other":
+            proposal["category_name"] = parsed.category_name
+        proposal["split_type"] = parsed.split_type
+        if parsed.split_type == SplitType.EQUAL:
+            proposal["participant_member_ids"] = [s.member_id for s in parsed.splits]
+        else:
+            proposal["shares"] = {s.member_id: s.share_amount for s in parsed.splits}
+        return proposal
+
     # --- Create Expense or DB Draft (UC01, UC01-AF03, UC03b) -----------------
 
     async def create_expense_or_draft(
@@ -694,6 +835,7 @@ class BillAndDraftService:
         description: str,
         total_amount: int,
         category_id: uuid.UUID | None = None,
+        category_name: str | None = None,
         payer_member_id: uuid.UUID | None = None,
         split_type: SplitType = SplitType.EQUAL,
         participant_member_ids: Sequence[uuid.UUID] | None = None,
@@ -727,7 +869,9 @@ class BillAndDraftService:
                 if att is None or att.room_id != room.id:
                     raise ValidationError("Ảnh đính kèm không hợp lệ cho phòng này.")
 
-            category = await self._resolve_category(uow, room.id, category_id=category_id)
+            category = await self._resolve_category(
+                uow, room.id, category_id=category_id, category_name=category_name
+            )
             active_members = self._active_members_map(room)
             splits = self._compute_splits(
                 total_amount=total_amount,
@@ -828,11 +972,29 @@ class BillAndDraftService:
             )
             category = await uow.rooms.get_category(expense.category_id)
             members_by_id = {m.id: m for m in room.members}
+            attachment = (
+                await UtilityRepository(uow._session).get_attachment(expense.receipt_attachment_id)
+                if expense.receipt_attachment_id
+                else None
+            )
             return self._to_summary(
                 expense,
                 category_name=category.name if category else "Other",
                 members_by_id=members_by_id,
+                receipt=attachment.scan_details if attachment else None,
             )
+
+    async def attach_draft_card(
+        self, chat_id: int, telegram_user_id: int, draft_id: uuid.UUID, message_id: int
+    ) -> None:
+        """Remember the group message of a draft, so sharing turns that card into the UC05 one."""
+
+        async with self._uow_factory() as uow:
+            _, _, expense = await self._load_creator_draft(
+                uow, chat_id, telegram_user_id, draft_id, for_update=True
+            )
+            expense.card_message_id = message_id
+            await uow.commit()
 
     async def update_draft(
         self,
@@ -849,6 +1011,7 @@ class BillAndDraftService:
         shares: Mapping[uuid.UUID, int] | None = None,
         auto_confirm_enabled: bool | None = None,
         receipt_attachment_id: uuid.UUID | None = None,
+        line_items: Sequence[ReceiptItemEdit] | None = None,
     ) -> ExpenseSummary:
         async with self._uow_factory() as uow:
             room, actor, expense = await self._load_creator_draft(
@@ -881,6 +1044,13 @@ class BillAndDraftService:
                 new_attachment_id = receipt_attachment_id
                 if new_source == SourceType.TEXT:
                     new_source = SourceType.PHOTO
+
+            receipt = None
+            if new_attachment_id is not None:
+                att = await UtilityRepository(uow._session).get_attachment(new_attachment_id)
+                if att is not None and att.scan_details:
+                    receipt = self._corrected_receipt(att.scan_details, total_amount, line_items)
+                    att.scan_details = receipt
 
             category = await self._resolve_category(
                 uow,
@@ -940,8 +1110,37 @@ class BillAndDraftService:
             assert updated is not None
             members_by_id = {m.id: m for m in room.members}
             return self._to_summary(
-                updated, category_name=category.name, members_by_id=members_by_id
+                updated, category_name=category.name, members_by_id=members_by_id, receipt=receipt
             )
+
+    @staticmethod
+    def _corrected_receipt(
+        details: dict[str, Any],
+        total_amount: int | None,
+        line_items: Sequence[ReceiptItemEdit] | None,
+    ) -> dict[str, Any]:
+        """UC03a-AF03: apply the member's corrections and mark them as entered by the member."""
+
+        corrected = dict(details)
+        if total_amount is not None and total_amount != details["total_amount"]:
+            corrected |= {"total_amount": total_amount, "total_entered": True}
+        if line_items is not None:
+            before = details["line_items"]
+            corrected["line_items"] = []
+            for index, item in enumerate(line_items):
+                old = before[index] if index < len(before) else None
+                same = old is not None and (old["description"], old["amount"]) == (
+                    item.description,
+                    item.amount,
+                )
+                corrected["line_items"].append(
+                    {
+                        "description": item.description,
+                        "amount": item.amount,
+                        "entered": old["entered"] if same else True,
+                    }
+                )
+        return corrected
 
     async def share_draft(
         self,

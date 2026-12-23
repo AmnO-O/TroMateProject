@@ -114,7 +114,8 @@ def test_alembic_single_head_for_v3_room_window() -> None:
     config.set_main_option("script_location", str(backend_dir / "alembic"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["uc04invoice"]
+    assert script.get_heads() == ["20261222uc03a"]
+    assert script.get_revision("20261222uc03a").down_revision == "uc04invoice"
     assert script.get_revision("uc04invoice").down_revision == "20261218pr37idx"
     assert script.get_revision("20261218pr37idx").down_revision == "20261214core"
     assert script.get_revision("20261214core").down_revision == "uc05soloshare"
