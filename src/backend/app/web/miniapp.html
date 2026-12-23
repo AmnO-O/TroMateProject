@@ -1040,6 +1040,9 @@
               <button type="button" class="pill" data-days="90">90 ngày</button>
               <button type="button" class="pill" data-days="ALL">Tất cả</button>
             </div>
+            <p class="card-caption" style="margin: 0">
+              Các khoản đang chờ duyệt hoặc tranh chấp luôn hiển thị ở mọi mốc thời gian.
+            </p>
             <p id="history-cap-banner" class="notice-text" hidden style="margin: 0"></p>
             <div class="pill-row" id="status-pills">
               <button type="button" class="pill active" data-status="ALL">Tất cả</button>
@@ -1665,7 +1668,8 @@
           modalReviewBtn.hidden = false;
           modalReviewBtn.onclick = () => {
             const hexId = String(expense.id).replace(/-/g, "");
-            tg.openTelegramLink(`https://t.me/${state.botUsername}?startapp=expense_${hexId}_${chatId}_1_review`);
+            const ver = expense.version || 1;
+            tg.openTelegramLink(`https://t.me/${state.botUsername}?startapp=expense_${hexId}_${chatId}_${ver}_review`);
           };
         } else {
           modalReviewBtn.hidden = true;
@@ -2101,6 +2105,10 @@
         if (!state.balance?.room) return;
         try {
           state.expenses = await fetchLedger();
+          renderPeriod(state.balance, state.expenses);
+          renderBalance(state.balance, state.expenses);
+          renderCategoryChips(state.expenses);
+          renderRecent(state.expenses);
           populateFilterOptions(state.expenses);
           renderCategories(state.expenses);
           renderHistoryCap();
@@ -2177,7 +2185,7 @@
             newExpErr.hidden = false;
             return;
           }
-          newExpModal.hidden = true;
+          closeModal(newExpModal);
           await load();
         } catch (err) {
           newExpErr.textContent = "Lỗi kết nối khi tạo khoản chi.";
