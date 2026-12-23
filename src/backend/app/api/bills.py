@@ -376,6 +376,7 @@ def _ledger_payload(result: FilteredLedgerResult) -> dict[str, Any]:
         "expenses": [
             {
                 "id": str(item.expense_id),
+                "version": item.version,
                 "description": item.description,
                 "total_amount": item.total_amount,
                 "category_id": str(item.category_id),

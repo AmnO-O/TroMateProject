@@ -247,6 +247,7 @@ class LedgerItemInfo:
     viewer_share: int | None
     created_at: datetime
     confirmed_at: datetime | None
+    version: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -1800,6 +1801,7 @@ class BillAndDraftService:
                 ),
                 created_at=exp.created_at,
                 confirmed_at=exp.confirmed_at,
+                version=exp.version,
             )
             for exp in expenses
         )
