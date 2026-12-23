@@ -952,7 +952,7 @@
           ＋ Ghi chi tiêu mới
         </button>
         <p id="new-expense-hint" class="card-caption center" hidden>
-          TroMate ghi khoản chi từ tin nhắn <code>/new</code> trong nhóm chat.
+          Ghi nhanh khoản chi chia đều ngay tại đây, hoặc gõ <code>/new</code> trong nhóm chat.
         </p>
 
         <details class="card" id="invoice-card" hidden lang="vi">
@@ -1084,6 +1084,30 @@
         <p style="margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-muted)">
           Chế độ chỉ xem: mở chi tiết không làm thay đổi trạng thái duyệt hay số dư nợ.
         </p>
+      </div>
+    </div>
+
+    <div id="new-expense-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="new-exp-title">
+        <div class="modal-head">
+          <div>
+            <h2 id="new-exp-title" style="margin: 0; font-size: 19px; line-height: 26px">Ghi chi tiêu mới</h2>
+            <p class="subtitle" style="margin-top: 4px">Chia đều cho các thành viên đang hoạt động (bạn là người trả)</p>
+          </div>
+          <button id="new-exp-close" class="icon-btn" type="button">Đóng</button>
+        </div>
+        <form id="new-exp-form" style="display: grid; gap: 10px">
+          <label style="display: grid; gap: 4px; font-size: 13px; color: var(--text-muted)">
+            Mô tả khoản chi
+            <input id="new-exp-desc" class="input" type="text" required maxlength="500" placeholder="Ví dụ: Đi chợ, ăn trưa..." />
+          </label>
+          <label style="display: grid; gap: 4px; font-size: 13px; color: var(--text-muted)">
+            Tổng tiền (VNĐ)
+            <input id="new-exp-amount" class="input" type="number" required min="1" step="1" placeholder="150000" />
+          </label>
+          <p id="new-exp-error" class="notice-text" hidden style="margin: 0"></p>
+          <button id="new-exp-submit" class="btn-primary full-width" type="submit">Ghi &amp; chia sẻ khoản chi</button>
+        </form>
       </div>
     </div>
 
@@ -1779,8 +1803,8 @@
           const hasRoom = Boolean(balance.room);
           periodCard.hidden = !hasRoom;
           recentCard.hidden = !hasRoom;
-          newExpenseBtn.hidden = !hasRoom || !state.botUsername || !tg?.openTelegramLink;
-          newExpenseHint.hidden = newExpenseBtn.hidden;
+          newExpenseBtn.hidden = !hasRoom;
+          newExpenseHint.hidden = !hasRoom;
           if (!hasRoom) categoryCard.hidden = true;
           document.getElementById("expenses-card").hidden = !hasRoom;
           switchTab(state.activeTab);
@@ -1993,9 +2017,55 @@
         renderExpenses();
       });
       document.getElementById("see-all").addEventListener("click", () => switchTab("history"));
+      const newExpModal = document.getElementById("new-expense-modal");
+      const newExpForm = document.getElementById("new-exp-form");
+      const newExpErr = document.getElementById("new-exp-error");
+      const newExpSubmit = document.getElementById("new-exp-submit");
       newExpenseBtn.addEventListener("click", () => {
-        if (tg?.openTelegramLink && state.botUsername) {
-          tg.openTelegramLink(`https://t.me/${state.botUsername}`);
+        newExpErr.hidden = true;
+        newExpForm.reset();
+        newExpModal.hidden = false;
+        document.getElementById("new-exp-desc").focus();
+      });
+      document.getElementById("new-exp-close").addEventListener("click", () => {
+        newExpModal.hidden = true;
+      });
+      newExpModal.addEventListener("click", (e) => {
+        if (e.target === newExpModal) newExpModal.hidden = true;
+      });
+      newExpForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        newExpErr.hidden = true;
+        const description = document.getElementById("new-exp-desc").value.trim();
+        const total_amount = Number(document.getElementById("new-exp-amount").value);
+        if (!description || !Number.isInteger(total_amount) || total_amount < 1) {
+          newExpErr.textContent = "Vui lòng nhập mô tả và số tiền nguyên dương.";
+          newExpErr.hidden = false;
+          return;
+        }
+        newExpSubmit.disabled = true;
+        try {
+          const res = await fetch("/api/miniapp/expenses/create", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Telegram-Init-Data": initData,
+            },
+            body: JSON.stringify({ description, total_amount, split_type: "EQUAL", as_draft: false }),
+          });
+          const body = await readJson(res);
+          if (!res.ok) {
+            newExpErr.textContent = body?.detail?.message || body?.detail || "Không thể tạo khoản chi.";
+            newExpErr.hidden = false;
+            return;
+          }
+          newExpModal.hidden = true;
+          await load();
+        } catch (err) {
+          newExpErr.textContent = "Lỗi kết nối khi tạo khoản chi.";
+          newExpErr.hidden = false;
+        } finally {
+          newExpSubmit.disabled = false;
         }
       });
       chipsEl.addEventListener("click", (event) => {
