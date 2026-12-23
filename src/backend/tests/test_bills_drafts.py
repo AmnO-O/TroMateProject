@@ -73,7 +73,7 @@ class FakeRoomRepo:
     async def get_room(self, room_id: uuid.UUID) -> Room | None:
         return self._s.rooms.get(room_id)
 
-    async def get_room_by_chat_id(self, telegram_chat_id: int) -> Room | None:
+    async def get_room_by_chat_id(self, telegram_chat_id: int, *, for_update=False) -> Room | None:
         return next(
             (r for r in self._s.rooms.values() if r.telegram_chat_id == telegram_chat_id),
             None,
