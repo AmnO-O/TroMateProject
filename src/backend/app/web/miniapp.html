@@ -1079,7 +1079,7 @@
         <pre id="raw">Chưa có dữ liệu.</pre>
       </details>
 
-      <footer>TroMate · Telegram Mini App · UC11 Personal Ledger & Dashboard</footer>
+      <footer>TroMate · Sổ chi tiêu phòng trọ</footer>
     </main>
 
     <div id="expense-modal" class="modal-backdrop" hidden>
@@ -1785,7 +1785,7 @@
         const showCap = Boolean(state.historyLimited || (state.planType === "FREE" && requestedOver30));
         if (showCap) {
           historyCapBanner.textContent =
-            "Lịch sử này ngoài phạm vi gói Free (giới hạn 30 ngày gần nhất). Các khoản nợ chưa thanh toán vẫn hiển thị đầy đủ ở tab Số dư.";
+            "Lịch sử này ngoài phạm vi gói miễn phí (giới hạn 30 ngày gần nhất). Các khoản nợ chưa thanh toán vẫn hiển thị đầy đủ ở tab Số dư.";
           historyCapBanner.hidden = false;
         } else {
           historyCapBanner.hidden = true;
