@@ -73,7 +73,7 @@ class FakeRoomRepo:
     async def get_room(self, room_id: uuid.UUID) -> Room | None:
         return self._s.rooms.get(room_id)
 
-    async def get_room_by_chat_id(self, telegram_chat_id: int) -> Room | None:
+    async def get_room_by_chat_id(self, telegram_chat_id: int, *, for_update=False) -> Room | None:
         return next(
             (r for r in self._s.rooms.values() if r.telegram_chat_id == telegram_chat_id),
             None,
@@ -116,6 +116,12 @@ class FakeExpenseRepo:
 
     async def get(self, expense_id: uuid.UUID, *, for_update: bool = False) -> Expense | None:
         return self._s.expenses.get(expense_id)
+
+    async def get_by_attachment(self, attachment_id: uuid.UUID) -> Expense | None:
+        return next(
+            (e for e in self._s.expenses.values() if e.receipt_attachment_id == attachment_id),
+            None,
+        )
 
     async def add(self, expense: Expense) -> Expense:
         if expense.id is None:

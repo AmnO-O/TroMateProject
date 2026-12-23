@@ -46,6 +46,13 @@ class Expense(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             "(status = 'CONFIRMED') = (confirmed_at IS NOT NULL)",
             name="confirmed_at_matches_status",
         ),
+        Index(
+            "uq_live_invoice_period",
+            "room_id",
+            "billing_period",
+            unique=True,
+            postgresql_where=text("invoice_details IS NOT NULL AND status <> 'CANCELLED'"),
+        ),
         # Lazy resolve_overdue(room): PENDING expenses whose review_deadline has passed.
         Index("ix_expenses_room_id_status_review_deadline", "room_id", "status", "review_deadline"),
         # UC04-AF05: prevent duplicate electricity/water bills for the same room + billing period.
@@ -76,6 +83,7 @@ class Expense(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     last_change: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     card_revision: Mapped[int] = mapped_column(default=1, server_default=text("1"))
     card_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    invoice_details: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     description: Mapped[str] = mapped_column(Text)
     total_amount: Mapped[int] = mapped_column(BigInteger)  # whole VND
     split_type: Mapped[SplitType] = mapped_column(str_enum(SplitType, length=20))

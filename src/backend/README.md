@@ -6,6 +6,88 @@ working software for **UC01** (Log Shared Expense), **UC03b** (Interpret Expense
 Details & Split), **UC05** (Confirm, Reject or Edit Pending Expense), and live
 ledger balances (`SCRUM-122`–`SCRUM-126`, `SCRUM-136`). See [Database](#database).
 
+## PA5 · UC03a receipt and invoice photos
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Set `GEMINI_API_KEY`
+to read photos with Gemini. Without it, or when Gemini fails, the local PaddleOCR
+fallback is tried.
+
+**Receipt (UC01-AF01).** In the room's group, send a photo with the caption `/new`,
+optionally followed by what it was for and who shared it, for example
+`/new Đi chợ chia tao với Nam` or `/new Nam, Lan và tôi`. The bot replies to the
+photo with the merchant, date, items, total and proposed split. Nothing is shared
+until the sender presses **Đúng, chia sẻ**. **Sửa trong Mini App** opens the photo
+beside editable values and marks the ones the member entered. The total comes from
+the receipt, the people and the split come from the caption. A receipt expense
+always needs manual approval and then follows UC05.
+
+| Photo | Response | Scan used |
+|---|---|---|
+| Readable | Draft for review | Yes |
+| Total missing (AF02) | Uses the amount in the caption, otherwise asks for it. Reply to that message, for example `240k` | Yes, the reply is free |
+| Unknown person in the caption | Asks for a corrected caption by reply | Yes, the reply is free |
+| Unreadable (AF01) | Says what must be visible and asks for a clearer photo | No |
+| Not a receipt (AF04), or a meter | Says so, records nothing | No, a readable meter counts |
+| Free room out of scans (UC01-AF02) | Shows the reset date and the text command | No |
+
+A room is paused for an hour after five photos that could not be used. The reading
+is kept in `attachments.scan_details`, so replies still work after a restart.
+
+**Landlord invoice.** In **Ghi hóa đơn chủ trọ**, choose the month and a photo, then
+**Đọc số liệu từ ảnh**. The form is filled for the Room Rep to check. Values that
+could not be read stay empty.
+
+Tests: `uv run --extra all pytest tests/test_uc03a_photo.py tests/db/test_uc03a_photo.py`
+and, with Node.js, Playwright and Chrome, `node --test tests/uc03a_photo_browser.cjs`.
+
+## PA5 · UC04-AF01 landlord invoices
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Open the room
+dashboard as Room Rep and select **Ghi hóa đơn chủ trọ**. Review the amounts,
+correct them, choose participants and preview the split before sharing.
+The bot queues a UC05 card. Only unanimous approval changes the ledger.
+
+The UC03a reader can populate the form through `window.invoiceDraft` before
+load or a `tromate:invoice` CustomEvent with the following JSON as its detail.
+Photo upload and scan accounting are described under UC03a above, standalone
+meter history belongs to the meter flow. The form also supports manual entry.
+
+```json
+{
+  "period": "2026-10",
+  "rent": 4000000,
+  "electricity": {"previous": 1250, "current": 1380, "unit_price": 5000},
+  "water": {"amount": 270000},
+  "surcharges": {"Phí dịch vụ": 200000},
+  "printed_total": 5120000
+}
+```
+
+Send `POST /api/miniapp/invoice` with `X-Telegram-Init-Data`. An empty body
+returns room members and saved tariffs. A JSON body returns a preview.
+Resubmit the reviewed values with its token in `X-Invoice-Review` to share.
+The API recalculates before saving. A mismatch with the printed total blocks
+sharing. A meter discrepancy shows a warning and retains the invoice amount.
+Explicit tariffs are saved at share time. To save a price independently
+without sharing a bill, use **Lưu riêng đơn giá** or send
+`PUT /api/miniapp/invoice/tariff` with `{"utility":"water","price":15000}`.
+Invoices use the same room tariffs and billing periods as standalone meter bills.
+A live invoice blocks separate billing of its included utilities for that month,
+and vice versa. Cancellation releases the period. Only active members can be
+selected. When an amount is present but readings are incomplete, the amount
+is kept without a meter comparison. Confirmation advances each supplied
+current reading unless a newer period has already been recorded.
+
+Omit `participants` for all members or supply member UUIDs. Changing selection
+resets the form to `EQUAL`. For `CUSTOM_AMOUNT` or `CUSTOM_RATIO`, supply
+`shares` keyed by participant UUID in whole VND or hundredths of one percent.
+Include at least one reviewer other than the payer.
+
+Run `uv run pytest tests/test_uc04_invoice.py tests/db/test_uc04_invoice.py`
+with a disposable `TEST_DATABASE_URL` for database tests. With Node.js, Playwright
+and Chrome installed, run `node --test tests/uc04_invoice_browser.cjs` to verify
+that rechecking the dashboard during initialization preserves utility amounts.
+
 ## What is included
 
 - FastAPI app (`v0.2.0`) with `/health`, `/webhook/telegram`, `/miniapp`, and a

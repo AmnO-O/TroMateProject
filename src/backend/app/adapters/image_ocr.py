@@ -16,6 +16,11 @@ from app.adapters.paddle_fallback import PaddleOCRFallback, PaddleOCRResult
 
 logger = logging.getLogger(__name__)
 
+# SCRUM-99 measured p95 of up to 28.6 s per photo with Flash-Lite.
+GEMINI_OCR_TIMEOUT_S = 35.0
+_BUSY_STATUSES = frozenset({429, 500, 503})
+_BUSY_RETRY_DELAY_S = 2.0
+
 OCRDocumentType = Literal[
     "RECEIPT",
     "LANDLORD_INVOICE",
@@ -298,7 +303,7 @@ class ImageOCRAdapter:
         *,
         receipt_model: str = "gemini-3.5-flash-lite",
         meter_model: str = "gemini-3.5-flash",
-        timeout_s: float = 20.0,
+        timeout_s: float = GEMINI_OCR_TIMEOUT_S,
         max_image_dim: int = 1280,
         client: httpx.AsyncClient | None = None,
         paddle_fallback: PaddleOCRFallback | None = None,
@@ -387,9 +392,12 @@ class ImageOCRAdapter:
                     has_explicit_hint=expected_type is not None,
                 )
             except Exception as exc:
+                response = getattr(exc, "response", None)
                 logger.warning(
-                    "Gemini image OCR failed (%s); falling back to PaddleOCR",
+                    "Gemini image OCR failed (%s, HTTP %s, model %s); falling back to PaddleOCR",
                     type(exc).__name__,
+                    response.status_code if response is not None else "-",
+                    self.meter_model if is_meter else self.receipt_model,
                 )
 
         return await self._extract_with_paddle_fallback(
@@ -441,17 +449,10 @@ class ImageOCRAdapter:
             },
         }
 
-        if self._client is not None:
-            response = await self._client.post(
-                url,
-                headers=headers,
-                json=body,
-                timeout=self.timeout_s,
-            )
-        else:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                response = await client.post(url, headers=headers, json=body)
-
+        response = await self._post(url, headers, body)
+        if response.status_code in _BUSY_STATUSES:
+            await asyncio.sleep(_BUSY_RETRY_DELAY_S)
+            response = await self._post(url, headers, body)
         response.raise_for_status()
         payload = response.json()
         raw_text = payload["candidates"][0]["content"]["parts"][0]["text"]
@@ -465,6 +466,14 @@ class ImageOCRAdapter:
             model=model,
             default_doc_type=default_doc_type,
         )
+
+    async def _post(
+        self, url: str, headers: dict[str, str], body: dict[str, Any]
+    ) -> httpx.Response:
+        if self._client is not None:
+            return await self._client.post(url, headers=headers, json=body, timeout=self.timeout_s)
+        async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+            return await client.post(url, headers=headers, json=body)
 
     def _build_gemini_result(
         self,

@@ -49,6 +49,32 @@ class UtilityRepository(BaseRepository):
         )
         return list((await self._session.scalars(stmt)).all())
 
+    async def advance_reading(
+        self, room_id: uuid.UUID, utility_type: UtilityType, reading: int, period: str
+    ) -> None:
+        """Late approvals must not replace a newer period or a saved tariff."""
+        stmt = insert(RoomUtilitySetting).values(
+            id=uuid.uuid4(),
+            room_id=room_id,
+            utility_type=utility_type,
+            last_reading=reading,
+            last_billing_period=period,
+        )
+        await self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[RoomUtilitySetting.room_id, RoomUtilitySetting.utility_type],
+                set_={
+                    "last_reading": reading,
+                    "last_billing_period": period,
+                    "updated_at": func.now(),
+                },
+                where=or_(
+                    RoomUtilitySetting.last_billing_period.is_(None),
+                    RoomUtilitySetting.last_billing_period < period,
+                ),
+            )
+        )
+
     async def upsert_setting(
         self,
         room_id: uuid.UUID,
@@ -109,7 +135,10 @@ class UtilityRepository(BaseRepository):
             select(Expense)
             .where(
                 Expense.room_id == room_id,
-                Expense.utility_type == utility_type,
+                or_(
+                    Expense.utility_type == utility_type,
+                    Expense.invoice_details[utility_type.value.lower()].astext.is_not(None),
+                ),
                 Expense.billing_period == billing_period,
                 Expense.status.in_(
                     (ExpenseStatus.PENDING, ExpenseStatus.CONFIRMED, ExpenseStatus.DISPUTED)
