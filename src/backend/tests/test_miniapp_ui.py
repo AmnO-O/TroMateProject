@@ -27,6 +27,9 @@ async def test_miniapp_serves_uc11_dashboard_and_design_tokens(client) -> None:
     assert 'id="filter-category"' in html
     assert 'id="filter-payer"' in html
     assert 'id="filter-mine"' in html
+    assert 'id="range-pills"' in html
+    assert 'id="history-cap-banner"' in html
+    assert 'id="modal-review-btn"' in html
     assert 'id="loading-view"' in html
     assert 'id="empty-room-card"' in html
     assert 'id="error-card"' in html
@@ -34,3 +37,5 @@ async def test_miniapp_serves_uc11_dashboard_and_design_tokens(client) -> None:
     assert 'id="expense-screen"' in html
     assert 'id="new-expense-modal"' in html
     assert 'startsWith("pay_")' in html
+    assert "/api/miniapp/ledger" in html
+    assert ":focus-visible" in html

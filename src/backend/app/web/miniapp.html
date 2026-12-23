@@ -805,6 +805,11 @@
         font-weight: 600;
       }
 
+      :is(button, a, input, select, textarea, summary, [tabindex="0"]):focus-visible {
+        outline: 2px solid var(--brand, #1f6f68);
+        outline-offset: 2px;
+      }
+
       #invoice-form label { display: grid; gap: 4px; margin: 10px 0; color: var(--text-ink); }
       #invoice-form fieldset { min-width: 0; border: 1px solid var(--border-default); border-radius: 10px; margin: 12px 0; padding: 10px 12px; }
       #bill-members label { grid-template-columns: auto 1fr minmax(80px, 35%); align-items: center; }
@@ -1029,6 +1034,13 @@
 
           <div class="filters-box">
             <input id="filter-search" class="input" type="search" placeholder="Tìm theo mô tả khoản chi..." />
+            <div class="pill-row" id="range-pills" aria-label="Khoảng thời gian">
+              <button type="button" class="pill" data-days="7">7 ngày</button>
+              <button type="button" class="pill active" data-days="30">30 ngày</button>
+              <button type="button" class="pill" data-days="90">90 ngày</button>
+              <button type="button" class="pill" data-days="ALL">Tất cả</button>
+            </div>
+            <p id="history-cap-banner" class="notice-text" hidden style="margin: 0"></p>
             <div class="pill-row" id="status-pills">
               <button type="button" class="pill active" data-status="ALL">Tất cả</button>
               <button type="button" class="pill" data-status="PENDING">Chờ xác nhận</button>
@@ -1081,6 +1093,9 @@
         </div>
         <div id="modal-details" class="detail-grid"></div>
         <p id="modal-notice" class="notice-text" hidden></p>
+        <button id="modal-review-btn" class="btn-primary full-width" type="button" hidden>
+          Mở màn hình duyệt khoản chi
+        </button>
         <p style="margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-muted)">
           Chế độ chỉ xem: mở chi tiết không làm thay đổi trạng thái duyệt hay số dư nợ.
         </p>
@@ -1196,17 +1211,23 @@
       const categoriesEl = document.getElementById("categories");
       const expensesEl = document.getElementById("expenses");
       const historyCountEl = document.getElementById("history-count");
+      const historyCapBanner = document.getElementById("history-cap-banner");
       const rawEl = document.getElementById("raw");
       const modalEl = document.getElementById("expense-modal");
+      const modalReviewBtn = document.getElementById("modal-review-btn");
 
       const state = {
         activeTab: "overview",
         session: null,
         balance: null,
         botUsername: "",
+        planType: "FREE",
+        historyLimited: false,
+        lastFocused: null,
         quickCategory: "ALL",
         expenses: [],
         filters: {
+          days: "30",
           search: "",
           status: "ALL",
           category: "ALL",
@@ -1412,7 +1433,7 @@
           balancesEl.appendChild(li);
         });
 
-        // Suggested transfers. The API returns no VietQR URL yet, so each row is read-only.
+        // Suggested transfers (UC07); interactive VietQR settlement is wired in SCRUM-150.
         transfersBlock.hidden = balancePayload.transfers.length === 0;
         for (const t of balancePayload.transfers) {
           const row = document.createElement("div");
@@ -1521,7 +1542,15 @@
           };
           const li = document.createElement("li");
           li.className = "recent-row";
+          li.tabIndex = 0;
+          li.setAttribute("role", "button");
           li.onclick = () => openDetailModal(expense);
+          li.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openDetailModal(expense);
+            }
+          };
 
           const avatar = document.createElement("div");
           avatar.className = "avatar";
@@ -1582,7 +1611,25 @@
         }
       }
 
+      function resolveRoomChatId() {
+        const s = state.session;
+        if (s?.chat?.id != null) return String(s.chat.id);
+        const param = s?.start_param || "";
+        if (param.startsWith("room_")) return param.slice(5);
+        if (param.startsWith("expense_") || param.startsWith("draft_") || param.startsWith("pay_")) {
+          return param.split("_")[2] || "";
+        }
+        return "";
+      }
+
+      function closeModal(backdrop) {
+        backdrop.hidden = true;
+        state.lastFocused?.focus?.();
+        state.lastFocused = null;
+      }
+
       function openDetailModal(expense) {
+        state.lastFocused = document.activeElement;
         const meta = STATUS_META[expense.status] || { label: expense.status, icon: "•", chipClass: "neutral" };
         document.getElementById("modal-title").textContent = expense.description;
         document.getElementById("modal-subtitle").textContent = `${meta.icon} ${meta.label} · ${expense.category_name}`;
@@ -1610,18 +1657,33 @@
         }
 
         const notice = document.getElementById("modal-notice");
+        const chatId = resolveRoomChatId();
+        const canDeepLinkReview =
+          (expense.status === "PENDING" || expense.status === "DISPUTED") &&
+          Boolean(chatId && state.botUsername && tg?.openTelegramLink);
+        if (canDeepLinkReview) {
+          modalReviewBtn.hidden = false;
+          modalReviewBtn.onclick = () => {
+            const hexId = String(expense.id).replace(/-/g, "");
+            tg.openTelegramLink(`https://t.me/${state.botUsername}?startapp=expense_${hexId}_${chatId}_1_review`);
+          };
+        } else {
+          modalReviewBtn.hidden = true;
+          modalReviewBtn.onclick = null;
+        }
         if (expense.status === "PENDING") {
           notice.textContent =
-            "Khoản chi đang chờ xác nhận. Mở thẻ khoản chi trong nhóm chat để đồng ý, từ chối hoặc chỉnh sửa.";
+            "Khoản chi đang chờ xác nhận. Mở màn hình duyệt để xem các thao tác được phép của bạn.";
           notice.hidden = false;
         } else if (expense.status === "DISPUTED") {
           notice.textContent =
-            "Khoản chi đã bị từ chối. Người tạo có thể sửa hoặc huỷ khoản chi từ thẻ trong nhóm chat.";
+            "Khoản chi đã bị từ chối. Mở màn hình duyệt để chỉnh sửa, hủy hoặc bổ sung lý do.";
           notice.hidden = false;
         } else {
           notice.hidden = true;
         }
         modalEl.hidden = false;
+        document.getElementById("modal-close").focus();
       }
 
       function renderExpenses() {
@@ -1663,7 +1725,15 @@
           const meta = STATUS_META[expense.status] || { label: expense.status, icon: "•", chipClass: "neutral" };
           const li = document.createElement("li");
           li.className = "expense-clickable";
+          li.tabIndex = 0;
+          li.setAttribute("role", "button");
           li.onclick = () => openDetailModal(expense);
+          li.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openDetailModal(expense);
+            }
+          };
 
           const left = document.createElement("div");
           left.style.minWidth = "0";
@@ -1710,11 +1780,42 @@
         if (payload) setRaw(payload);
       }
 
+      function renderHistoryCap() {
+        const requestedOver30 = state.filters.days === "90" || state.filters.days === "ALL";
+        const showCap = Boolean(state.historyLimited || (state.planType === "FREE" && requestedOver30));
+        if (showCap) {
+          historyCapBanner.textContent =
+            "Lịch sử này ngoài phạm vi gói Free (giới hạn 30 ngày gần nhất). Các khoản nợ chưa thanh toán vẫn hiển thị đầy đủ ở tab Số dư.";
+          historyCapBanner.hidden = false;
+        } else {
+          historyCapBanner.hidden = true;
+        }
+      }
+
+      async function fetchLedger() {
+        const params = new URLSearchParams({ limit: "100" });
+        if (state.filters.days !== "ALL") {
+          params.set("days", state.filters.days);
+        }
+        const resp = await fetch(`/api/miniapp/ledger?${params.toString()}`, {
+          headers: { "X-Telegram-Init-Data": initData },
+        });
+        const body = await readJson(resp);
+        if (!resp.ok) {
+          throw new Error(body?.detail?.message || body?.detail || "Không tải được lịch sử chi tiêu.");
+        }
+        state.planType = body.plan_type || "FREE";
+        state.historyLimited = Boolean(body.history_limited);
+        return body.expenses || [];
+      }
+
       async function load() {
         warningEl.hidden = true;
         errorCard.hidden = true;
+        emptyRoomCard.hidden = true;
         mainTabs.hidden = true;
         tabOverview.hidden = true;
+        tabBalance.hidden = true;
         tabHistory.hidden = true;
 
         if (!initData) {
@@ -1778,15 +1879,12 @@
           let expenseList = [];
           if (balance.room) {
             setupInvoice();
-            const expResp = await fetch("/api/miniapp/expenses", {
-              headers: { "X-Telegram-Init-Data": initData },
-            });
-            const expBody = await readJson(expResp);
-            if (!expResp.ok) {
-              showError("Không tải được lịch sử chi tiêu.", expBody);
+            try {
+              expenseList = await fetchLedger();
+            } catch (ledgerErr) {
+              showError(ledgerErr.message || "Không tải được lịch sử chi tiêu.", { error: String(ledgerErr) });
               return;
             }
-            expenseList = expBody.expenses || [];
           }
 
           state.expenses = expenseList;
@@ -1799,6 +1897,7 @@
           renderCategoryChips(expenseList);
           renderRecent(expenseList);
           populateFilterOptions(expenseList);
+          renderHistoryCap();
           renderExpenses();
           const hasRoom = Boolean(balance.room);
           periodCard.hidden = !hasRoom;
@@ -1992,6 +2091,24 @@
         state.filters.search = e.target.value;
         renderExpenses();
       });
+      document.getElementById("range-pills").addEventListener("click", async (e) => {
+        const btn = e.target.closest(".pill");
+        if (!btn || btn.dataset.days === state.filters.days) return;
+        state.filters.days = btn.dataset.days;
+        for (const p of document.querySelectorAll("#range-pills .pill")) {
+          p.classList.toggle("active", p === btn);
+        }
+        if (!state.balance?.room) return;
+        try {
+          state.expenses = await fetchLedger();
+          populateFilterOptions(state.expenses);
+          renderCategories(state.expenses);
+          renderHistoryCap();
+          renderExpenses();
+        } catch (err) {
+          showError(err.message || "Không tải được lịch sử chi tiêu.", { error: String(err) });
+        }
+      });
       document.getElementById("status-pills").addEventListener("click", (e) => {
         const pill = e.target.closest(".pill");
         if (!pill) return;
@@ -2022,16 +2139,17 @@
       const newExpErr = document.getElementById("new-exp-error");
       const newExpSubmit = document.getElementById("new-exp-submit");
       newExpenseBtn.addEventListener("click", () => {
+        state.lastFocused = document.activeElement;
         newExpErr.hidden = true;
         newExpForm.reset();
         newExpModal.hidden = false;
         document.getElementById("new-exp-desc").focus();
       });
       document.getElementById("new-exp-close").addEventListener("click", () => {
-        newExpModal.hidden = true;
+        closeModal(newExpModal);
       });
       newExpModal.addEventListener("click", (e) => {
-        if (e.target === newExpModal) newExpModal.hidden = true;
+        if (e.target === newExpModal) closeModal(newExpModal);
       });
       newExpForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2079,10 +2197,15 @@
         renderExpenses();
       });
       document.getElementById("modal-close").addEventListener("click", () => {
-        modalEl.hidden = true;
+        closeModal(modalEl);
       });
       modalEl.addEventListener("click", (e) => {
-        if (e.target === modalEl) modalEl.hidden = true;
+        if (e.target === modalEl) closeModal(modalEl);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (!modalEl.hidden) closeModal(modalEl);
+        else if (!newExpModal.hidden) closeModal(newExpModal);
       });
       const utilities = {electricity:"Điện", water:"Nước"};
       function billLines(bill) {
