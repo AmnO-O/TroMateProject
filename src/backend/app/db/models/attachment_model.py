@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import CHAR, BigInteger, CheckConstraint, ForeignKey, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedAtMixin, UUIDPrimaryKeyMixin
@@ -24,3 +25,5 @@ class Attachment(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     content_type: Mapped[str] = mapped_column(String(64))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256_hash: Mapped[str] = mapped_column(CHAR(64))
+    # UC03a reading the member reviews; NULL unless the image was scanned as a receipt.
+    scan_details: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))

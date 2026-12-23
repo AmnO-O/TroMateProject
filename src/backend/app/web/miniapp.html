@@ -288,7 +288,26 @@
         border-radius: 6px; background: var(--bg); color: var(--text); font: inherit;
       }
       #expense-splits label { grid-template-columns: auto 1fr minmax(70px, 35%); align-items: center; }
-      #expense-form button:disabled { opacity: .55; }
+      #expense-form button:disabled, #draft-form button:disabled { opacity: .55; }
+      #draft-form { display: grid; gap: 16px; }
+      #draft-form fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin: 0 0 12px; }
+      #draft-form legend { font-weight: 600; padding: 0 4px; }
+      #draft-form label { display: grid; gap: 4px; margin: 10px 0; }
+      #draft-form :is(input:not([type=checkbox]), select) {
+        width: 100%; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border);
+        border-radius: 6px; background: var(--bg); color: var(--text); font: inherit;
+      }
+      #draft-items .item { display: grid; grid-template-columns: 1fr minmax(100px, 35%); gap: 6px; margin: 8px 0; }
+      #draft-splits label { grid-template-columns: auto 1fr minmax(80px, 35%); align-items: center; }
+      #draft-cancel { background: transparent; color: var(--text); border: 1px solid var(--border); }
+      #draft-form .entered { border-color: var(--button) !important; }
+      #draft-form .note { color: var(--hint); font-size: 13px; white-space: pre-line; }
+      #draft-form input:invalid, #invoice-form.scanned input:invalid { outline: 2px solid #d9822b; }
+      .receipt-photo { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; }
+      @media (min-width: 640px) {
+        #draft-form { grid-template-columns: 1fr 1fr; align-items: start; }
+        #draft-form .receipt-photo { position: sticky; top: 12px; }
+      }
     </style>
   </head>
   <body>
@@ -353,6 +372,9 @@
         <summary>Ghi hóa đơn chủ trọ</summary>
         <form id="invoice-form">
           <label>Kỳ hóa đơn <input type="month" name="period" required></label>
+          <label>Ảnh hóa đơn (tùy chọn) <input type="file" id="bill-photo" accept="image/jpeg,image/png,image/webp"></label>
+          <img id="bill-image" class="receipt-photo" alt="Ảnh hóa đơn đã chọn" hidden>
+          <button type="button" id="bill-scan" hidden>Đọc số liệu từ ảnh (1 lượt quét)</button>
           <label>Tiền phòng (đ) <input name="rent" type="number" min="0" required></label>
           <div id="utilities"></div>
           <div id="fees"></div>
@@ -413,6 +435,32 @@
         <button id="expense-submit" hidden></button>
       </form>
       <p role="status" id="expense-feedback"></p>
+    </main>
+    <main id="draft-screen" lang="vi" hidden>
+      <h1>Kiểm tra hóa đơn</h1>
+      <p>So từng giá trị với ảnh, sửa chỗ sai rồi mới chia sẻ.</p>
+      <form id="draft-form" hidden>
+        <img id="draft-image" class="receipt-photo" alt="Ảnh hóa đơn" hidden>
+        <div>
+          <p id="draft-receipt" class="note"></p>
+          <fieldset id="draft-items"><legend>Các món</legend></fieldset>
+          <fieldset>
+            <legend>Thông tin khoản chi</legend>
+            <label>Mô tả <input id="draft-description" maxlength="500" required></label>
+            <label>Tổng tiền (đ) <input id="draft-total" type="number" min="1" step="1" required></label>
+            <p id="draft-sum" class="note"></p>
+            <label>Danh mục <select id="draft-category"></select></label>
+            <label>Người trả <output id="draft-payer"></output></label>
+            <label>Cách chia <select id="draft-mode"><option value="EQUAL">Chia đều</option>
+            <option value="CUSTOM_AMOUNT">Theo số tiền</option><option value="CUSTOM_RATIO">Theo tỷ lệ (%)</option></select></label>
+          </fieldset>
+          <fieldset id="draft-splits"><legend>Thành viên và phần chia</legend></fieldset>
+          <p class="note">Viền màu: giá trị do bạn nhập. Khoản chi từ ảnh luôn cần duyệt thủ công.</p>
+          <button id="draft-share">Xác nhận và chia sẻ</button>
+          <button type="button" id="draft-cancel">Hủy bản nháp</button>
+        </div>
+      </form>
+      <p role="status" id="draft-feedback"></p>
     </main>
 
     <script>
@@ -621,6 +669,12 @@
           await openExpense(session.start_param, session.bot_username);
           return;
         }
+        if (session.start_param?.startsWith("draft_")) {
+          document.querySelector("main").hidden = true;
+          document.getElementById("draft-screen").hidden = false;
+          await openDraft(session.start_param.split("_")[1]);
+          return;
+        }
         renderUser(session.user);
         renderContext(session);
         setRaw(session);
@@ -815,6 +869,159 @@
         } catch(error) {feedback.textContent = error.message;}
       }
 
+      async function api(path, options = {}) {
+        const headers = {"X-Telegram-Init-Data": initData};
+        if (typeof options.body === "string") headers["Content-Type"] = "application/json";
+        const response = await fetch("/api/miniapp" + path, {...options, headers});
+        if (!response.ok) {
+          const detail = (await readJson(response))?.detail;
+          throw Error(detail?.message || (typeof detail === "string" && detail) || "Không thể xử lý yêu cầu.");
+        }
+        return response;
+      }
+
+      // UC03a: the member checks the reading beside the photo before it becomes an expense.
+      async function openDraft(id) {
+        const el = name => document.getElementById("draft-" + name);
+        const feedback = el("feedback"), form = el("form"), total = el("total"), mode = el("mode");
+        feedback.textContent = "Đang tải bản nháp...";
+        let draft, room, categories;
+        try {
+          [{draft}, room, {categories}] = await Promise.all(
+            ["/drafts/" + id, "/rooms/current", "/categories"].map(path => api(path).then(readJson)));
+        } catch (error) { feedback.textContent = error.message; return; }
+        feedback.textContent = "";
+        const receipt = draft.receipt;
+
+        // Colour a field once its value is the member's rather than the scanner's.
+        const track = (input, entered) => {
+          const read = input.value;
+          const mark = () => input.classList.toggle("entered", entered || input.value !== read);
+          input.addEventListener("input", mark); mark();
+        };
+        const itemRows = (receipt?.line_items || []).map(item => {
+          const row = document.createElement("div");
+          row.className = "item";
+          const name = document.createElement("input"), amount = document.createElement("input");
+          name.value = item.description; name.maxLength = 200; name.required = true;
+          name.setAttribute("aria-label", "Tên món");
+          amount.type = "number"; amount.min = "0"; amount.step = "1"; amount.value = item.amount ?? "";
+          amount.placeholder = "Chưa đọc được"; amount.setAttribute("aria-label", "Số tiền " + item.description);
+          track(name, item.entered); track(amount, item.entered);
+          row.append(name, amount); el("items").append(row);
+          return {name, amount};
+        });
+        el("items").hidden = !itemRows.length;
+        el("receipt").textContent = !receipt ? "" : [
+          receipt.merchant && "Nơi bán: " + receipt.merchant, receipt.date_text && "Ngày: " + receipt.date_text,
+          receipt.caption && "Chú thích: " + receipt.caption, ...(receipt.warnings || []).map(w => "⚠️ " + w),
+        ].filter(Boolean).join("\n");
+        el("description").value = draft.description;
+        total.value = draft.total_amount;
+        track(total, receipt?.total_entered);
+        el("payer").textContent = draft.payer_name;
+        for (const c of categories)
+          if (!c.is_archived) el("category").add(new Option(c.name, c.id, false, c.id === draft.category_id));
+
+        const current = new Map(draft.splits.map(s => [s.member_id, s]));
+        const splitRows = room.members.filter(m => m.status === "ACTIVE").map(member => {
+          const row = document.createElement("label");
+          const check = document.createElement("input"), amount = document.createElement("input");
+          const split = current.get(member.member_id);
+          check.type = "checkbox"; check.checked = Boolean(split);
+          amount.type = "number";
+          amount.value = draft.split_type === "CUSTOM_RATIO" ? split?.share_ratio ?? "" : split?.share_amount ?? "";
+          row.append(check, member.display_name, amount);
+          el("splits").append(row);
+          return {id: member.member_id, check, amount};
+        });
+        mode.value = draft.split_type;
+
+        const validate = () => {
+          const active = splitRows.filter(r => r.check.checked), sum = Number(total.value);
+          const ratio = mode.value === "CUSTOM_RATIO";
+          let error = "";
+          if (!active.length) error = "Chọn ít nhất một thành viên.";
+          else if (mode.value !== "EQUAL") {
+            const values = active.map(r => ratio ? Math.round(Number(r.amount.value) * 100) : Number(r.amount.value));
+            const left = (ratio ? 10000 : sum) - values.reduce((a, b) => a + b, 0);
+            if (values.some(v => v <= 0)) error = "Mỗi phần chia phải lớn hơn 0.";
+            else if (left) error = (left > 0 ? "Còn thiếu " : "Dư ") + (ratio ? Math.abs(left) / 100 + "%" : formatAmount(Math.abs(left), false));
+          } else if (sum && sum < active.length) error = "Mỗi phần chia phải ít nhất 1đ.";
+          feedback.textContent = error;
+          const items = itemRows.map(r => r.amount.value);
+          const itemSum = items.reduce((a, b) => a + Number(b), 0);
+          el("sum").textContent = items.length && !items.includes("") && itemSum !== sum
+            ? `⚠️ Các món cộng lại là ${formatAmount(itemSum, false)}, khác tổng tiền.` : "";
+          el("share").disabled = Boolean(error);
+        };
+        const setMode = () => {
+          for (const r of splitRows) {
+            r.amount.hidden = r.amount.disabled = mode.value === "EQUAL" || !r.check.checked;
+            r.amount.min = r.amount.step = mode.value === "CUSTOM_RATIO" ? "0.01" : "1";
+          }
+          validate();
+        };
+        form.oninput = validate;
+        mode.onchange = () => { splitRows.forEach(r => r.amount.value = ""); setMode(); };
+        // UC03b-AF05: changing the participants clears a custom split.
+        for (const r of splitRows) r.check.onchange = () => { mode.value = "EQUAL"; mode.onchange(); };
+        setMode();
+        form.hidden = false;
+
+        if (draft.receipt_attachment_id) {
+          api("/images/" + draft.receipt_attachment_id).then(r => r.blob()).then(blob => {
+            el("image").src = URL.createObjectURL(blob); el("image").hidden = false;
+          }).catch(() => { feedback.textContent = "Không tải được ảnh. Hãy so với ảnh trong nhóm."; });
+        }
+
+        const finish = async (work, done) => {
+          form.inert = true;
+          try { await work(); form.hidden = true; feedback.textContent = done; }
+          catch (error) { feedback.textContent = error.message; }
+          finally { form.inert = false; }
+        };
+        form.onsubmit = event => {
+          event.preventDefault();
+          const active = splitRows.filter(r => r.check.checked);
+          const edit = {description: el("description").value, total_amount: total.valueAsNumber,
+                        category_id: el("category").value, split_type: mode.value};
+          if (mode.value === "EQUAL") edit.participant_member_ids = active.map(r => r.id);
+          else edit.shares = Object.fromEntries(active.map(r => [r.id,
+            mode.value === "CUSTOM_RATIO" ? Math.round(r.amount.valueAsNumber * 100) : r.amount.valueAsNumber]));
+          if (itemRows.length) edit.line_items = itemRows.map(r => ({
+            description: r.name.value, amount: r.amount.value === "" ? null : r.amount.valueAsNumber}));
+          finish(async () => {
+            await api("/drafts/" + id, {method: "PATCH", body: JSON.stringify(edit)});
+            await api("/drafts/" + id + "/share", {method: "POST"});
+          }, "Đã chia sẻ. Bot sẽ cập nhật thẻ trong nhóm để mọi người duyệt.");
+        };
+        el("cancel").onclick = () => finish(
+          () => api("/drafts/" + id, {method: "DELETE"}), "Đã hủy bản nháp. Không có khoản chi nào được lưu.");
+      }
+
+      // Map a UC03a invoice reading onto the UC04-AF01 form; unread values stay empty.
+      function invoiceFromScan(scan) {
+        const bill = {period: scan.billing_period, printed_total: scan.total_amount, surcharges: Object.create(null)};
+        for (const item of scan.items) {
+          const key = {ELECTRICITY:"electricity", WATER:"water"}[item.utility_type];
+          if (key && !bill[key]) {
+            bill[key] = {amount: item.amount};
+            // Without a reading the price is per person or flat. Sharing would save it as the room's tariff.
+            if (item.curr_reading != null)
+              Object.assign(bill[key], {previous:item.prev_reading, current:item.curr_reading, unit_price:item.unit_price});
+          } else if (!key && item.category_hint === "Rent") {
+            if (item.amount != null) bill.rent = (bill.rent ?? 0) + item.amount;
+          } else {
+            const label = item.description.slice(0, 74);
+            let name = label;
+            for (let n = 2; name in bill.surcharges; n++) name = `${label} (${n})`;
+            bill.surcharges[name] = item.amount;
+          }
+        }
+        return bill;
+      }
+
       const utilities = {electricity:"Điện", water:"Nước"};
       function billLines(bill) {
         const lines = ["Rent · " + bill.period, "Tiền phòng: " + formatAmount(bill.rent)];
@@ -940,6 +1147,32 @@
         }
         window.addEventListener("tromate:invoice", event => fill(event.detail));
         if (window.invoiceDraft) fill(window.invoiceDraft);
+        const photo = form.querySelector("#bill-photo"), picture = form.querySelector("#bill-image");
+        const scanButton = form.querySelector("#bill-scan");
+        photo.onchange = () => {
+          URL.revokeObjectURL(picture.src);
+          scanButton.hidden = picture.hidden = !photo.files.length;
+          if (photo.files.length) picture.src = URL.createObjectURL(photo.files[0]);
+        };
+        scanButton.onclick = async () => {
+          if (!fields.period.reportValidity()) return;
+          const body = new FormData();
+          body.append("billing_period", fields.period.value);
+          body.append("file", photo.files[0]);
+          reset();
+          output.textContent = "Đang đọc ảnh...";
+          form.inert = true;
+          try {
+            const {scan} = await readJson(await api("/bills/invoice-scan", {method:"POST", body}));
+            const failed = {UNREADABLE:"Không đọc được ảnh. Hãy chụp rõ tiền phòng, từng khoản phí và tổng tiền, hoặc nhập tay.",
+                            NOT_EXPENSE_DOC:"Không tìm thấy hóa đơn trong ảnh. Hãy chọn ảnh khác hoặc nhập tay."}[scan.status];
+            if (!failed) { fill(invoiceFromScan(scan)); form.classList.add("scanned"); }
+            output.textContent = [failed || "Đã đọc ảnh. So từng số với ảnh và điền ô còn trống trước khi xem lại.",
+              ...scan.warnings.map(w => "⚠️ " + w),
+              ...(scan.scans_remaining == null ? [] : [`Còn ${scan.scans_remaining} lượt quét trong tháng.`])].join("\n");
+          } catch (error) { output.textContent = error.message; }
+          finally { form.inert = false; }
+        };
         form.onsubmit = async event => {
           event.preventDefault();
           reset();
@@ -980,6 +1213,8 @@
             await post(review.data,review.token);
             form.reset();
             form.querySelector("#fees").replaceChildren();
+            form.classList.remove("scanned");
+            photo.onchange();
             changeSplit();
             output.textContent = "Đã chia sẻ. Chờ thành viên duyệt trong nhóm.";
             await load();
