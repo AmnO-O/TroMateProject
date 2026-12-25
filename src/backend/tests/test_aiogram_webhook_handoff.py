@@ -69,27 +69,47 @@ async def aiogram_engine(settings: Settings):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("chat_type", ["group", "supergroup"])
-async def test_group_message_resolves_room_and_dispatches(
+@pytest.mark.parametrize(
+    ("payload", "expected_chat_id", "expected_update_id"),
+    [
+        (_message_payload(101, -100123, "group"), -100123, 101),
+        (_message_payload(101, -100123, "supergroup"), -100123, 101),
+        (_callback_payload(201, chat_id=-100456, chat_type="group"), -100456, 201),
+        (_callback_payload(201, chat_id=-100456, chat_type="supergroup"), -100456, 201),
+    ],
+    ids=["message-group", "message-supergroup", "callback-group", "callback-supergroup"],
+)
+async def test_group_update_resolves_room_and_dispatches(
     aiogram_engine: AiogramEngine,
-    chat_type: str,
+    payload: dict,
+    expected_chat_id: int,
+    expected_update_id: int,
 ) -> None:
     calls: list[tuple[str, int]] = []
+    dispatched: list[tuple[object, object]] = []
 
     async def fake_resolve_room(chat_id: int) -> None:
         calls.append(("resolve_room", chat_id))
 
     async def fake_feed_update(bot, update) -> None:
-        assert bot is aiogram_engine.bot
         calls.append(("feed_update", update.update_id))
+        dispatched.append((bot, update))
 
     aiogram_engine.resolve_room = AsyncMock(side_effect=fake_resolve_room)
     aiogram_engine.dp.feed_update = AsyncMock(side_effect=fake_feed_update)
 
-    await aiogram_engine.handle_update(_message_payload(101, -100123, chat_type))
+    await aiogram_engine.handle_update(payload)
     await aiogram_engine._tasks.shutdown()
 
-    assert calls == [("resolve_room", -100123), ("feed_update", 101)]
+    assert calls == [
+        ("resolve_room", expected_chat_id),
+        ("feed_update", expected_update_id),
+    ]
+    assert len(dispatched) == 1
+    bot_arg, update_arg = dispatched[0]
+    assert bot_arg is aiogram_engine.bot
+    msg = update_arg.message or update_arg.callback_query.message
+    assert msg.chat.id == expected_chat_id
 
 
 @pytest.mark.asyncio
@@ -105,33 +125,6 @@ async def test_private_message_dispatches_without_room_resolution(
     assert bot_arg is aiogram_engine.bot
     assert update_arg.update_id == 102
     assert update_arg.message.chat.id == 42
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("chat_type", ["group", "supergroup"])
-async def test_group_callback_query_resolves_callback_message_chat_and_dispatches(
-    aiogram_engine: AiogramEngine,
-    chat_type: str,
-) -> None:
-    calls: list[tuple[str, int]] = []
-
-    async def fake_resolve_room(chat_id: int) -> None:
-        calls.append(("resolve_room", chat_id))
-
-    async def fake_feed_update(bot, update) -> None:
-        assert bot is aiogram_engine.bot
-        assert update.callback_query.message.chat.id == -100456
-        calls.append(("feed_update", update.update_id))
-
-    aiogram_engine.resolve_room = AsyncMock(side_effect=fake_resolve_room)
-    aiogram_engine.dp.feed_update = AsyncMock(side_effect=fake_feed_update)
-
-    await aiogram_engine.handle_update(
-        _callback_payload(201, chat_id=-100456, chat_type=chat_type)
-    )
-    await aiogram_engine._tasks.shutdown()
-
-    assert calls == [("resolve_room", -100456), ("feed_update", 201)]
 
 
 @pytest.mark.asyncio
