@@ -30,6 +30,7 @@ build/
 .ruff_cache/
 .coverage
 htmlcov/
+src/backend/system-test-results/
 
 # Local scratch / local-only reference material
 MVP_features.md

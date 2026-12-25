@@ -355,6 +355,42 @@ The tests use a fake bot engine, so they do not need a real Telegram token or
 network access. Database integration tests (`tests/db/`) are skipped unless
 `TEST_DATABASE_URL` is set; see [Database tests](#database-tests).
 
+### System tests
+
+The system tests (SCRUM-156) use the running application the way roommates do: Telegram updates
+go to its webhook, the Mini App opens in Chromium, and coverage.py measures the application
+process. They are not part of the default `pytest` run. Install Chromium once, then run them with
+one command, which takes about ten minutes:
+
+```bash
+uv run --all-extras --group system playwright install --with-deps chromium-headless-shell
+uv run --all-extras --group system python -m tests.system
+```
+
+They need the PostgreSQL server programs (`initdb` and `postgres`) to start a private temporary
+database. To use another server, set `SYSTEM_TEST_DATABASE_URL` to an **empty** database.
+
+| Output in `system-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, code and functional coverage, scenario-to-feature mapping, known defects |
+| `scenarios.json`, `pytest.txt` | Result of every scenario |
+| `screenshots/` | Final Mini App pages and chat transcript of each scenario |
+| `coverage.txt`, `coverage.xml`, `coverage.png`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/system-tests/`.
+- Local stand-ins replace the Telegram Bot API and Gemini. The app under test ignores `.env` and its
+  other outgoing HTTP requests are blocked, so no real account, token or database is touched.
+- `test_deferred_*.py` cover UC12–UC15 code that ships although it is outside the PA5 release.
+  The report gives the coverage with and without them.
+- `--output DIR` writes somewhere else. Pytest options work too, for example `-k uc08`; such a
+  partial run reports its own, lower coverage.
+- `tests/system/features.py` lists the release features. `@scenario(...)` links a test to its
+  scenario ID, features and PA4 test cases.
+- A scenario marked `@known_defect` counts as failed: its `with specified():` block is not met yet.
+  When the defect is fixed the run fails until the marker is removed.
+- Install an emoji font (for example `fonts-noto-color-emoji`) if emojis appear as boxes in the
+  screenshots.
+
 Generate signed test data for manual API checks:
 
 ```bash
