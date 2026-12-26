@@ -392,6 +392,19 @@ class SchedulerRepository(BaseRepository):
         )
         return list((await self._session.scalars(stmt)).all())
 
+    async def get_room_member(
+        self, member_id: uuid.UUID, *, for_update: bool = False
+    ) -> RoomMember | None:
+        stmt = (
+            select(RoomMember)
+            .where(RoomMember.id == member_id)
+            .execution_options(populate_existing=True)
+        )
+        if for_update:
+            # NO KEY UPDATE: inserts that reference the member (payments, splits) do not wait.
+            stmt = stmt.with_for_update(of=RoomMember, key_share=True)
+        return (await self._session.scalars(stmt)).one_or_none()
+
     async def get_payment(
         self, payment_id: uuid.UUID, *, for_update: bool = False
     ) -> Payment | None:

@@ -199,6 +199,9 @@ minutes:
 | `DISPUTE_REMINDER_INTERVAL_MINUTES` | BR04, UC05-AF02 | 4320 (3 days) | 10 |
 | `DEADLINE_REMINDER_BEFORE_MINUTES` | BR03, UC06-AF05 | 1440 (24 h) | 5 |
 | `DEADLINE_REMINDER_MIN_WINDOW_MINUTES` | BR03, UC06-AF05 | 1440 (1 day) | 5 |
+| `DEBT_REMINDER_FIRST_MINUTES` | UC10 | 1440 (24 h) | unset |
+| `DEBT_REMINDER_SECOND_MINUTES` | UC10 | 2880 (48 h) | unset |
+| `PAYMENT_CONFIRM_REMINDER_MINUTES` | UC08-AF04 | 1440 (24 h) | unset |
 
 The active values are logged at startup. With `APP_ENV=production`, settings fail to load
 (and the app does not start) if any duration differs from its production value. Each
@@ -461,6 +464,25 @@ alembic/                    # migrations (alembic/versions/*.py)
 - **Parsing (`ExpenseParser`):** Accepts `RawExtractionResult` directly, normalizes Vietnamese currency slang (`k`, `nghìn`, `lít`, `tr`, `củ rưỡi`, `150.000đ`), validates `share_amount > 0` (BR05), and applies the deterministic remainder rule (§2.5.3: remainder `Total % N` goes to the payer if participating, otherwise the first participant sorted by `display_name` A–Z).
 - **Persistence (`ExpenseService`):** Resolves `Room` + sender membership in RAM (via eager-loaded `room.members`) and writes the `PENDING` expense + `ExpenseSplit` rows in **one `UnitOfWork`**. `Rent` and `Utilities` expenses set `review_deadline = None` for manual unanimous approval (BR02).
 - **Startup DB Warmup:** `main.py` runs `warmup_engine()` (`SELECT 1`) on startup outside `test` env to avoid first-request Neon TLS cold-pool latency.
+
+### UC10 debt reminders (SCRUM-151)
+
+`SchedulerService` sweeps every `SCHEDULER_POLL_INTERVAL_SECONDS` (default 15) while the app runs.
+
+- **Timing:** `room_members.debt_since` records when a member's balance became negative. The member
+  is reminded once after 24 h and once after 48 h of continuous debt, then not again until the debt
+  is cleared and a new one starts. The timer belongs to the member, not to one transfer, because the
+  settlement plan is recalculated from the balances. If the app was down past 48 h, one reminder is
+  sent instead of two in a row.
+- **Skipped:** settled debts, payments reported as paid (`PAID` or `UNDER_REVIEW`) and members who
+  left. This is rechecked just before each reminder.
+- **No duplicates:** the sweep locks the member's row and commits `debt_reminder_stage` before it
+  sends, so overlapping workers and restarts cannot repeat a reminder. If the notifier raises, the
+  stage is restored and the next sweep retries. `TelegramSchedulerNotifier` logs a failed group
+  message instead of raising, so that reminder is not retried. A crash between the commit and the
+  send also loses the reminder rather than sending it twice.
+- **Testing:** pass the time to `SchedulerService.tick(now=...)`, or shorten the two
+  `DEBT_REMINDER_*_MINUTES` settings.
 
 ## Database
 

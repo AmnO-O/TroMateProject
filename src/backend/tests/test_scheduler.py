@@ -355,6 +355,11 @@ class _FakeSchedulerRepo:
             and p.status in (PaymentStatus.PAID, PaymentStatus.UNDER_REVIEW)
         ]
 
+    async def get_room_member(
+        self, member_id: uuid.UUID, *, for_update: bool = False
+    ) -> RoomMember | None:
+        return self._store.members.get(member_id)
+
     async def get_payment(
         self, payment_id: uuid.UUID, *, for_update: bool = False
     ) -> Payment | None:
@@ -758,6 +763,87 @@ async def test_uc10_debt_reminders_24h_48h_and_cancel_on_payment() -> None:
         await service.sync_room_debt_timers(uow, room.id, t0 + timedelta(hours=51))
     assert minh.debt_since is None and minh.debt_reminder_stage == 0
     assert exp.status == ExpenseStatus.CONFIRMED
+
+
+async def _world_with_debts(
+    notifier: Any, durations: DurationSettings | None = None
+) -> tuple[_FakeStore, SchedulerService, list[RoomMember], datetime]:
+    """Lan and Minh each owe Hao 100k from ``t0``."""
+
+    store = _FakeStore()
+    service = _build_service(store, notifier=notifier, durations=durations)
+    room, members = _make_room(store)
+    t0 = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+    _make_expense(store, room, members, deadline=t0, total=300_000)
+    await service.tick(now=t0)
+    return store, service, members, t0
+
+
+async def test_uc10_overlapping_sweep_does_not_repeat_a_reminder_being_sent() -> None:
+    sent: list[uuid.UUID] = []
+
+    class _SweepingNotifier(_RecordingNotifier):
+        async def notify_debt_reminder(self, **kwargs: Any) -> None:
+            sent.append(kwargs["member"].id)
+            if len(sent) < 10:  # another worker sweeps while Telegram is still answering
+                await service.tick(now=t0 + timedelta(hours=24))
+
+    _, service, (_, lan, minh), t0 = await _world_with_debts(_SweepingNotifier())
+    await service.tick(now=t0 + timedelta(hours=24))
+    assert sorted(sent, key=str) == sorted([lan.id, minh.id], key=str)
+
+
+async def test_uc10_failed_reminder_is_retried_until_sent_once() -> None:
+    class _FlakyNotifier(_RecordingNotifier):
+        failures = 2  # both members' first attempt
+
+        async def notify_debt_reminder(self, **kwargs: Any) -> None:
+            if self.failures:
+                self.failures -= 1
+                raise RuntimeError("Telegram is down")
+            await super().notify_debt_reminder(**kwargs)
+
+    notifier = _FlakyNotifier()
+    _, service, (_, lan, minh), t0 = await _world_with_debts(notifier)
+
+    failed = await service.tick(now=t0 + timedelta(hours=24))
+    assert failed.debt_reminders_24h == 0
+    assert (lan.debt_reminder_stage, minh.debt_reminder_stage) == (0, 0)
+
+    counts = [
+        (await service.tick(now=t0 + timedelta(hours=24, minutes=m))).debt_reminders_24h
+        for m in (1, 2)
+    ]
+    assert counts == [2, 0]
+    assert [name for name, _ in notifier.events].count("debt_reminder") == 2
+
+
+async def test_uc10_scheduler_downtime_past_48h_sends_one_reminder() -> None:
+    notifier = _RecordingNotifier()
+    _, service, (_, lan, minh), t0 = await _world_with_debts(notifier)
+
+    for minutes in (0, 1, 2):
+        await service.tick(now=t0 + timedelta(hours=50, minutes=minutes))
+
+    reminders = [p for name, p in notifier.events if name == "debt_reminder"]
+    assert sorted(str(p["member"].id) for p in reminders) == sorted([str(lan.id), str(minh.id)])
+    assert [p["stage"] for p in reminders] == [2, 2]
+
+
+async def test_uc10_reminder_times_come_from_settings() -> None:
+    durations = DurationSettings(
+        _env_file=None,
+        app_env="test",
+        debt_reminder_first_minutes=5,
+        debt_reminder_second_minutes=10,
+    )
+    _, service, _, t0 = await _world_with_debts(_RecordingNotifier(), durations)
+
+    sent = []
+    for minutes in (4, 5, 9, 10, 60):
+        stats = await service.tick(now=t0 + timedelta(minutes=minutes))
+        sent.append((stats.debt_reminders_24h, stats.debt_reminders_48h))
+    assert sent == [(0, 0), (2, 0), (0, 0), (0, 2), (0, 0)]
 
 
 async def test_uc08_af04_payment_confirm_reminder_after_24h() -> None:
