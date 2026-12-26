@@ -74,6 +74,13 @@ CALLBACK_PREFIX_DRAFT_SHARE = "draft:share"
 CALLBACK_PREFIX_DRAFT_TURN_OFF = "draft:off"
 CALLBACK_PREFIX_DRAFT_EDIT = "draft:edit"
 CALLBACK_PREFIX_DRAFT_CANCEL = "draft:cancel"
+CALLBACK_PREFIX_DRAFT_MENU = "draft:menu"
+CALLBACK_PREFIX_DRAFT_BACK = "draft:back"
+CALLBACK_PREFIX_DRAFT_TEXT = "draft:text"
+CALLBACK_PREFIX_DRAFT_CAT = "draft:cat"
+CALLBACK_PREFIX_DRAFT_SELECT_CAT = "draft:sc"
+CALLBACK_PREFIX_DRAFT_MEM = "draft:mem"
+CALLBACK_PREFIX_DRAFT_SELECT_MEM = "draft:sm"
 
 
 def build_agree_callback(expense_id: uuid.UUID, version: int) -> str:
@@ -116,6 +123,48 @@ def build_draft_cancel_callback(draft_id: uuid.UUID) -> str:
     """Build callback data for ``[Cancel]`` on a UC01 v3.0 draft summary."""
 
     return f"{CALLBACK_PREFIX_DRAFT_CANCEL}:{draft_id}"
+
+
+def build_draft_menu_callback(draft_id: uuid.UUID) -> str:
+    """Build callback data to return to the draft inline edit menu (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_MENU}:{draft_id.hex}"
+
+
+def build_draft_back_callback(draft_id: uuid.UUID) -> str:
+    """Build callback data to return to the draft summary card (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_BACK}:{draft_id.hex}"
+
+
+def build_draft_text_callback(draft_id: uuid.UUID) -> str:
+    """Build callback data to open the ForceReply text/amount edit prompt (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_TEXT}:{draft_id.hex}"
+
+
+def build_draft_cat_callback(draft_id: uuid.UUID) -> str:
+    """Build callback data to open the category picker (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_CAT}:{draft_id.hex}"
+
+
+def build_draft_select_category_callback(draft_id: uuid.UUID, index: int) -> str:
+    """Build callback data to select a category by index (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_SELECT_CAT}:{draft_id.hex}:{index}"
+
+
+def build_draft_mem_callback(draft_id: uuid.UUID) -> str:
+    """Build callback data to open the participant toggle picker (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_MEM}:{draft_id.hex}"
+
+
+def build_draft_select_member_callback(draft_id: uuid.UUID, index: int) -> str:
+    """Build callback data to toggle a room member by index (<= 64 bytes)."""
+
+    return f"{CALLBACK_PREFIX_DRAFT_SELECT_MEM}:{draft_id.hex}:{index}"
 
 
 @dataclass(frozen=True, slots=True)

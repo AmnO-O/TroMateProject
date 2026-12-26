@@ -109,6 +109,53 @@ class ExpenseDraft:
             ),
         )
 
+    def with_category(self, category_id: uuid.UUID, category_name: str) -> ExpenseDraft:
+        """Apply a new category and recalculate BR02 auto-confirm/manual state."""
+
+        if self.source_type != SourceType.TEXT:
+            eligible, enabled, manual_reason = False, False, "NON_TEXT"
+        elif category_name in MANUAL_ONLY_CATEGORIES:
+            eligible, enabled, manual_reason = False, False, "MANUAL_CATEGORY"
+        elif self.room_window_minutes is None:
+            eligible, enabled, manual_reason = False, False, "NO_ROOM_WINDOW"
+        elif self.manual_reason == "CREATOR_DISABLED":
+            eligible, enabled, manual_reason = True, False, "CREATOR_DISABLED"
+        else:
+            eligible, enabled, manual_reason = True, True, None
+        return replace(
+            self,
+            category_id=category_id,
+            category_name=category_name,
+            auto_confirm_eligible=eligible,
+            auto_confirm_enabled=enabled,
+            manual_reason=manual_reason,
+        )
+
+    def with_toggled_participant(self, member_id: uuid.UUID, display_name: str) -> ExpenseDraft:
+        """Toggle a participant and recompute EQUAL split with the VND remainder rule."""
+
+        current_ids = [s.member_id for s in self.splits]
+        names = {s.member_id: s.display_name for s in self.splits}
+        if member_id in current_ids:
+            if len(current_ids) <= 1:
+                raise ValidationError("Cần ít nhất một người tham gia chia tiền.")
+            new_ids = [mid for mid in current_ids if mid != member_id]
+        else:
+            new_ids = [*current_ids, member_id]
+            names[member_id] = display_name
+        shares = compute_equal_shares(
+            self.total_amount, new_ids, payer_member_id=self.payer_member_id
+        )
+        new_splits = tuple(
+            CreatedSplitLine(
+                member_id=mid,
+                display_name=names[mid],
+                share_amount=shares[mid],
+            )
+            for mid in new_ids
+        )
+        return replace(self, split_type=SplitType.EQUAL, splits=new_splits)
+
 
 @dataclass(frozen=True, slots=True)
 class CreatedExpense:
@@ -345,6 +392,27 @@ class ExpenseService:
             return await _once()
         except IntegrityError:
             return await _once()
+
+    async def list_room_categories(self, room_id: uuid.UUID) -> list[tuple[uuid.UUID, str, bool]]:
+        """Return active room categories as ``(id, name, requires_manual_approval)``."""
+
+        async with self._uow_factory() as uow:
+            categories = await uow.rooms.list_categories(room_id)
+            return [(c.id, c.name, c.name in MANUAL_ONLY_CATEGORIES) for c in categories]
+
+    async def list_room_active_members(
+        self, room_id: uuid.UUID
+    ) -> list[tuple[uuid.UUID, str, int]]:
+        """Return active room members as ``(member_id, display_name, telegram_user_id)``."""
+
+        async with self._uow_factory() as uow:
+            members = await uow.rooms.list_members(room_id)
+            return [
+                (m.id, m.user.display_name, m.user.telegram_user_id)
+                for m in members
+                if getattr(m, "status", None)
+                not in {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
+            ]
 
     async def share_expense_draft(
         self,
