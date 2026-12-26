@@ -48,6 +48,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["live_network: opt-in test that calls a real service; unit tests cannot otherwise connect"]
 # pytest's defaults, plus the system tests: `python -m tests.system` runs those.
 norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "system"]
 

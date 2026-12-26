@@ -377,14 +377,14 @@ class FakeUnitOfWork:
 def _patch_utility_repo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Use FakeUtilityRepo when BillAndDraftService opens UtilityRepository(FakeSession)."""
 
-    orig_new = UtilityRepository.__new__
-
-    def _patched_new(cls: type[UtilityRepository], session: Any) -> Any:
+    def open_repo(session: Any) -> Any:
         if isinstance(session, FakeSession):
             return FakeUtilityRepo(session.store)
-        return orig_new(cls)
+        return UtilityRepository(session)
 
-    monkeypatch.setattr(UtilityRepository, "__new__", _patched_new)
+    # Patch the imported names: a patched ``__new__`` cannot be restored and breaks later tests.
+    for service in ("bill_and_draft_service", "expense_service"):
+        monkeypatch.setattr(f"app.services.{service}.UtilityRepository", open_repo)
 
 
 def _seed_room(
