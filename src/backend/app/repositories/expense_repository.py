@@ -179,6 +179,20 @@ class ExpenseRepository(BaseRepository):
     async def get_attachment(self, attachment_id: uuid.UUID) -> Attachment | None:
         return await self._session.get(Attachment, attachment_id)
 
+    async def get_by_attachment(self, attachment_id: uuid.UUID) -> Expense | None:
+        """Latest live expense or draft made from this receipt photo."""
+
+        stmt = (
+            select(Expense)
+            .where(
+                Expense.receipt_attachment_id == attachment_id,
+                Expense.status != ExpenseStatus.CANCELLED,
+            )
+            .order_by(Expense.created_at.desc())
+            .limit(1)
+        )
+        return await self._session.scalar(stmt)
+
     def enqueue(self, expense, kind="card", *, recipient=None, body="", available_at=None):
         delivery = ExpenseDelivery(
             expense_id=expense.id,

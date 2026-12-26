@@ -18,6 +18,7 @@ _SLANG_RE = re.compile(
     re.IGNORECASE,
 )
 _THOUSANDS_RE = re.compile(r"^\d{1,3}(?:[.,]\d{3})+$")
+_NAME_SEPARATOR_RE = re.compile(r"(?i)\s*(?:[,;&]|\bvà\b|\bvới\b|\band\b)\s*")
 _SELF_PRONOUNS = frozenset({"", "sender", "tao", "tôi", "mình", "tớ", "me", "i"})
 
 _UNIT_MULTIPLIERS: dict[str, int] = {
@@ -184,6 +185,29 @@ class ExpenseParser:
             category_name=category_name,
         )
 
+    def match_name_list(
+        self,
+        text: str,
+        *,
+        sender_member_id: uuid.UUID,
+        room_members: Sequence[MemberContext],
+    ) -> list[uuid.UUID] | None:
+        """Members named by a caption that is only a list of people ("Nam, Lan và tôi")."""
+
+        names = [n for n in _NAME_SEPARATOR_RE.split(text.strip(" .!")) if n]
+        try:
+            matched = [
+                self._resolve_member(
+                    name,
+                    sender_member_id=sender_member_id,
+                    member_index=self._build_member_index(room_members),
+                )
+                for name in names
+            ]
+        except ValidationError:
+            return None
+        return list(dict.fromkeys(matched)) or None
+
     @staticmethod
     def _build_member_index(room_members: Sequence[MemberContext]) -> dict[str, uuid.UUID]:
         index: dict[str, uuid.UUID] = {}
@@ -228,7 +252,8 @@ class ExpenseParser:
         named = display_names.get(matched_id, raw_hint) if matched_id else raw_hint
         raise ValidationError(
             f"Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi (BR01). "
-            f"Vui lòng nhờ {named} tự nhập khoản chi này."
+            f"Vui lòng nhờ {named} tự nhập khoản chi này.",
+            code="BR01_PAYER_MUST_BE_CREATOR",
         )
 
     @staticmethod

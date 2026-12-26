@@ -6,6 +6,40 @@ working software for **UC01** (Log Shared Expense), **UC03b** (Interpret Expense
 Details & Split), **UC05** (Confirm, Reject or Edit Pending Expense), and live
 ledger balances (`SCRUM-122`–`SCRUM-126`, `SCRUM-136`). See [Database](#database).
 
+## PA5 · UC03a receipt and invoice photos
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Set `GEMINI_API_KEY`
+to read photos with Gemini. Without it, or when Gemini fails, the local PaddleOCR
+fallback is tried.
+
+**Receipt (UC01-AF01).** In the room's group, send a photo with the caption `/new`,
+optionally followed by what it was for and who shared it, for example
+`/new Đi chợ chia tao với Nam` or `/new Nam, Lan và tôi`. The bot replies to the
+photo with the merchant, date, items, total and proposed split. Nothing is shared
+until the sender presses **Đúng, chia sẻ**. **Sửa trong Mini App** opens the photo
+beside editable values and marks the ones the member entered. The total comes from
+the receipt, the people and the split come from the caption. A receipt expense
+always needs manual approval and then follows UC05.
+
+| Photo | Response | Scan used |
+|---|---|---|
+| Readable | Draft for review | Yes |
+| Total missing (AF02) | Uses the amount in the caption, otherwise asks for it. Reply to that message, for example `240k` | Yes, the reply is free |
+| Unknown person in the caption | Asks for a corrected caption by reply | Yes, the reply is free |
+| Unreadable (AF01) | Says what must be visible and asks for a clearer photo | No |
+| Not a receipt (AF04), or a meter | Says so, records nothing | No, a readable meter counts |
+| Free room out of scans (UC01-AF02) | Shows the reset date and the text command | No |
+
+A room is paused for an hour after five photos that could not be used. The reading
+is kept in `attachments.scan_details`, so replies still work after a restart.
+
+**Landlord invoice.** In **Ghi hóa đơn chủ trọ**, choose the month and a photo, then
+**Đọc số liệu từ ảnh**. The form is filled for the Room Rep to check. Values that
+could not be read stay empty.
+
+Tests: `uv run --extra all pytest tests/test_uc03a_photo.py tests/db/test_uc03a_photo.py`
+and, with Node.js, Playwright and Chrome, `node --test tests/uc03a_photo_browser.cjs`.
+
 ## PA5 · UC04-AF01 landlord invoices
 
 Run `uv run alembic upgrade head` and use the aiogram adapter. Open the room
@@ -15,8 +49,8 @@ The bot queues a UC05 card. Only unanimous approval changes the ledger.
 
 The UC03a reader can populate the form through `window.invoiceDraft` before
 load or a `tromate:invoice` CustomEvent with the following JSON as its detail.
-Photo upload, scan accounting and standalone meter history belong to UC03a
-and the meter flow. The form also supports manual entry.
+Photo upload and scan accounting are described under UC03a above, standalone
+meter history belongs to the meter flow. The form also supports manual entry.
 
 ```json
 {
@@ -320,6 +354,42 @@ running `uv run pytest` without `--extra all` (or `--extra aiogram`) skips them.
 The tests use a fake bot engine, so they do not need a real Telegram token or
 network access. Database integration tests (`tests/db/`) are skipped unless
 `TEST_DATABASE_URL` is set; see [Database tests](#database-tests).
+
+### System tests
+
+The system tests (SCRUM-156) use the running application the way roommates do: Telegram updates
+go to its webhook, the Mini App opens in Chromium, and coverage.py measures the application
+process. They are not part of the default `pytest` run. Install Chromium once, then run them with
+one command, which takes about ten minutes:
+
+```bash
+uv run --all-extras --group system playwright install --with-deps chromium-headless-shell
+uv run --all-extras --group system python -m tests.system
+```
+
+They need the PostgreSQL server programs (`initdb` and `postgres`) to start a private temporary
+database. To use another server, set `SYSTEM_TEST_DATABASE_URL` to an **empty** database.
+
+| Output in `system-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, code and functional coverage, scenario-to-feature mapping, known defects |
+| `scenarios.json`, `pytest.txt` | Result of every scenario |
+| `screenshots/` | Final Mini App pages and chat transcript of each scenario |
+| `coverage.txt`, `coverage.xml`, `coverage.png`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/system-tests/`.
+- Local stand-ins replace the Telegram Bot API and Gemini. The app under test ignores `.env` and its
+  other outgoing HTTP requests are blocked, so no real account, token or database is touched.
+- `test_deferred_*.py` cover UC12–UC15 code that ships although it is outside the PA5 release.
+  The report gives the coverage with and without them.
+- `--output DIR` writes somewhere else. Pytest options work too, for example `-k uc08`; such a
+  partial run reports its own, lower coverage.
+- `tests/system/features.py` lists the release features. `@scenario(...)` links a test to its
+  scenario ID, features and PA4 test cases.
+- A scenario marked `@known_defect` counts as failed: its `with specified():` block is not met yet.
+  When the defect is fixed the run fails until the marker is removed.
+- Install an emoji font (for example `fonts-noto-color-emoji`) if emojis appear as boxes in the
+  screenshots.
 
 Generate signed test data for manual API checks:
 

@@ -30,6 +30,7 @@ from aiogram.types import (
     Update,
     WebAppInfo,
 )
+from aiogram.utils.chat_action import ChatActionSender
 
 from app.adapters.ai_extraction import AIExtractionAdapter
 from app.adapters.image_ocr import ImageOCRAdapter
@@ -52,9 +53,11 @@ from app.bots.expense_card import (
     build_draft_edit_menu_keyboard,
     build_draft_members_keyboard,
     build_draft_summary_keyboard,
+    build_receipt_draft_keyboard,
     render_confirmation_card_html,
     render_draft_edit_menu_html,
     render_draft_summary_html,
+    render_receipt_draft_html,
 )
 from app.bots.interface import (
     CALLBACK_PREFIX_ROOM_JOIN,
@@ -64,7 +67,7 @@ from app.bots.interface import (
     SplitLineDTO,
 )
 from app.core.config import Settings
-from app.db.enums import MemberStatus, SourceType
+from app.db.enums import MemberStatus
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.repositories.usage_repository import UsageRepository
 from app.services.balance_service import BalanceService
@@ -109,13 +112,12 @@ class AiogramEngine(BotEngine):
         # to Redis/DB when running multiple replicas
         self._drafts: dict[uuid.UUID, ExpenseDraft] = {}
         self._recent_welcomed: dict[tuple[int, int], float] = {}
-        self._expense_service = expense_service or ExpenseService(
-            extractor=AIExtractionAdapter(
-                api_key=settings.gemini_api_key,
-                model=settings.gemini_model,
-                client=self._http_client,
-            ),
+        extractor = AIExtractionAdapter(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+            client=self._http_client,
         )
+        self._expense_service = expense_service or ExpenseService(extractor=extractor)
         self._balance_service = balance_service or BalanceService()
         self._room_service = room_service or RoomService(uow_factory=uow_factory)
         self._room_settings_service = room_settings_service or RoomSettingsService(
@@ -141,6 +143,7 @@ class AiogramEngine(BotEngine):
                 r2_secret_access_key=settings.r2_secret_access_key,
                 r2_bucket_name=settings.r2_bucket_name,
             ),
+            caption_extractor=extractor,
         )
 
         self.router.my_chat_member.register(self._on_my_chat_member)
@@ -160,6 +163,11 @@ class AiogramEngine(BotEngine):
             self._on_draft_edit_reply,
             F.text,
             F.reply_to_message.text.startswith("UC01 "),
+        )
+        self.router.message.register(
+            self._on_receipt_reply,
+            F.text,
+            F.reply_to_message.text.startswith("UC03a "),
         )
         self.router.callback_query.register(
             self._on_room_join,
@@ -752,8 +760,8 @@ class AiogramEngine(BotEngine):
         caption = (message.caption or "").strip()
         if not caption:
             return
-        first_token, _, rest = caption.partition(" ")
-        cmd_token = first_token.lower()
+        cmd_token, *rest = caption.split(maxsplit=1)
+        cmd_token = cmd_token.lower()
         if cmd_token != "/new" and not cmd_token.startswith("/new@"):
             return
         if "@" in cmd_token and self.username:
@@ -782,22 +790,21 @@ class AiogramEngine(BotEngine):
             return
 
         try:
-            scan = await self._bill_service.scan_receipt(
-                message.chat.id,
-                message.from_user.id,
-                image_bytes,
-                "image/jpeg",
-                caption=rest.strip(),
-            )
-        except ServiceError as exc:
-            if exc.code == "SCAN_QUOTA_EXHAUSTED":
-                await message.answer(
-                    "⚠️ Phòng đã hết lượt quét hóa đơn miễn phí trong tháng này.\n"
-                    "Bạn vẫn có thể nhập thủ công bằng <code>/new Nội dung Số_tiền</code> "
-                    "hoặc mở Mini App."
+            # Reading a photo can take half a minute, so keep "typing…" visible meanwhile.
+            async with ChatActionSender.typing(bot=self.bot, chat_id=message.chat.id):
+                scan = await self._bill_service.scan_receipt(
+                    message.chat.id,
+                    message.from_user.id,
+                    image_bytes,
+                    "image/jpeg",
+                    caption=rest[0] if rest else "",
                 )
-            else:
-                await message.answer(f"⚠️ Không thể quét hóa đơn: {escape(exc.message)}")
+        except ServiceError as exc:
+            # The quota message carries the reset date (UC01-AF02).
+            await message.answer(
+                f"⚠️ {escape(exc.message)}\n"
+                "Bạn vẫn có thể ghi bằng chữ: <code>/new Đi chợ 150k chia tao với Nam</code>"
+            )
             return
 
         await self._record_usage_event(
@@ -806,84 +813,99 @@ class AiogramEngine(BotEngine):
             telegram_user_id=message.from_user.id,
         )
 
+        retry = "hoặc nhập bằng chữ: <code>/new Nội dung Số_tiền</code>"
         if scan.status == "UNREADABLE":
+            reason = scan.warnings[0] if scan.warnings else "Ảnh bị mờ, tối hoặc bị cắt."
             await message.answer(
-                "⚠️ Ảnh hóa đơn bị mờ hoặc không đọc được thông tin.\n"
-                "Vui lòng chụp rõ nét hơn hoặc nhập bằng chữ: <code>/new Nội dung Số_tiền</code>"
+                f"⚠️ Không đọc được hóa đơn. {escape(reason)}\n"
+                "Cần nhìn rõ <b>tổng tiền</b>, tên cửa hàng và các món. Hãy gửi lại ảnh rõ hơn "
+                f"của hóa đơn này kèm <code>/new</code>, {retry}"
+            )
+            return
+        if scan.status == "NOT_EXPENSE_DOC":
+            await message.answer(
+                "⚠️ Không tìm thấy hóa đơn trong ảnh này. Chưa có khoản chi nào được ghi.\n"
+                f"Hãy gửi ảnh hóa đơn kèm <code>/new</code>, {retry}"
+            )
+            return
+        if scan.document_type in {"ELECTRICITY_METER", "WATER_METER"}:
+            await message.answer(
+                "⚠️ Đây là ảnh đồng hồ điện/nước, không phải hóa đơn. "
+                "Chưa có khoản chi nào được ghi.\n"
+                "Trưởng phòng có thể nhập chỉ số ở mục <b>Ghi hóa đơn chủ trọ</b> trong Mini App."
             )
             return
 
-        if (
-            scan.status == "NOT_EXPENSE_DOC"
-            or scan.document_type == "NOT_EXPENSE"
-            or scan.total_amount is None
-            or scan.total_amount <= 0
-        ):
-            await message.answer(
-                "⚠️ Ảnh này không giống hóa đơn chi tiêu hoặc chưa nhận diện được tổng tiền.\n"
-                "Vui lòng thử ảnh khác hoặc nhập bằng chữ: <code>/new Nội dung Số_tiền</code>"
-            )
-            return
+        await self._propose_receipt_draft(
+            message, scan.attachment_id, scans_remaining=scan.scans_remaining
+        )
+
+    async def _propose_receipt_draft(
+        self,
+        message: Message,
+        attachment_id: uuid.UUID,
+        *,
+        reply: str | None = None,
+        scans_remaining: int | None = None,
+    ) -> None:
+        """Show the receipt draft for review, or ask for the value that is still missing."""
 
         try:
-            draft = await self._bill_service.create_expense_or_draft(
-                message.chat.id,
-                message.from_user.id,
-                description=scan.description,
-                total_amount=scan.total_amount,
-                category_id=scan.category_id,
-                source_type=SourceType.PHOTO,
-                receipt_attachment_id=scan.attachment_id,
-                auto_confirm_enabled=False,
-                as_draft=True,
+            draft = await self._bill_service.create_receipt_draft(
+                message.chat.id, message.from_user.id, attachment_id, reply=reply
             )
         except ServiceError as exc:
-            await message.answer(f"⚠️ Không thể tạo bản nháp từ hóa đơn: {escape(exc.message)}")
+            if exc.code == "RECEIPT_TOTAL_REQUIRED":
+                question = "Trả lời tin nhắn này bằng tổng tiền (VND), ví dụ: 240k"
+            elif exc.code == "RECEIPT_CAPTION_INVALID":
+                question = (
+                    "Trả lời tin nhắn này bằng nội dung và người cùng chia, "
+                    "ví dụ: Đi chợ chia tao với Nam"
+                )
+            else:
+                await message.answer(f"⚠️ Không thể tạo bản nháp từ hóa đơn: {escape(exc.message)}")
+                return
+            # The attachment id lets the answer reuse this scan (UC03a-AF02).
+            await message.answer(
+                f"UC03a {attachment_id}\n⚠️ {escape(exc.message)}\n{question}",
+                reply_markup=ForceReply(force_reply=True, selective=True),
+                reply_parameters=message.as_reply_parameters(),
+            )
             return
 
+        edit_url = (
+            f"https://t.me/{self.username or 'your_bot'}?startapp="
+            f"draft_{draft.expense_id.hex}_{message.chat.id}"
+        )
+        sent = await message.answer(
+            render_receipt_draft_html(draft, scans_remaining),
+            reply_markup=build_receipt_draft_keyboard(draft.expense_id, edit_url),
+            reply_parameters=message.as_reply_parameters(),
+        )
+        try:
+            await self._bill_service.attach_draft_card(
+                message.chat.id, message.from_user.id, draft.expense_id, sent.message_id
+            )
+        except ServiceError:
+            # The creator can already have shared or cancelled the draft.
+            logger.info("Draft %s changed before its card was linked", draft.expense_id)
         await self._record_usage_event(
             "BOT_EXPENSE_LOG",
             telegram_chat_id=message.chat.id,
             telegram_user_id=message.from_user.id,
         )
 
-        lines = [
-            "🧾 <b>Bản nháp từ hóa đơn</b> (xác nhận thủ công)",
-            f"• Nội dung: <b>{escape(draft.description)}</b>",
-            f"• Số tiền: <b>{format_vnd(draft.total_amount)}</b>",
-            f"• Danh mục: {escape(draft.category_name)}",
-            "• Chia đều cho các thành viên đang hoạt động:",
-        ]
-        for split in draft.splits:
-            lines.append(f"  - {escape(split.display_name)}: {format_vnd(split.share_amount)}")
-        if scan.scans_remaining is not None:
-            lines.append(f"<i>Còn {scan.scans_remaining} lượt quét ảnh trong tháng.</i>")
-
-        edit_url = (
-            f"https://t.me/{self.username or 'your_bot'}?startapp="
-            f"draft_{draft.expense_id.hex}_{message.chat.id}"
-        )
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="✓ Chia sẻ",
-                        callback_data=f"dbdraft:share:{draft.expense_id}",
-                    ),
-                    InlineKeyboardButton(
-                        text="✎ Sửa trong Mini App",
-                        url=edit_url,
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="✕ Hủy",
-                        callback_data=f"dbdraft:cancel:{draft.expense_id}",
-                    )
-                ],
-            ]
-        )
-        await message.answer("\n".join(lines), reply_markup=keyboard)
+    async def _on_receipt_reply(self, message: Message) -> None:
+        prompt = message.reply_to_message
+        if message.from_user is None or prompt.from_user is None:
+            return
+        if prompt.from_user.id != self.bot.id:
+            return
+        try:
+            attachment_id = uuid.UUID(prompt.text.split()[1])
+        except (IndexError, ValueError):
+            return
+        await self._propose_receipt_draft(message, attachment_id, reply=message.text)
 
     async def _on_db_draft_action(self, callback: CallbackQuery) -> None:
         parts = (callback.data or "").split(":")
@@ -1403,7 +1425,10 @@ class AiogramEngine(BotEngine):
             status=review.status.value,
             splits=tuple(
                 SplitLineDTO(
-                    s.display_name, s.share_amount, s.decision.value if s.decision else "PENDING"
+                    s.display_name,
+                    s.share_amount,
+                    s.decision.value if s.decision else "PENDING",
+                    s.telegram_user_id,
                 )
                 for s in review.splits
             ),

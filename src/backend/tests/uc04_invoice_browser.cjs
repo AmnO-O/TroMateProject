@@ -29,7 +29,7 @@ test("Re-check during invoice setup preserves both utility amounts", async () =>
       return route.fulfill({ json: { ok: true, room: {name:"Demo"}, balances: [], expenses: [],
         transfers: [], user: { id: 1 } } });
     });
-    const loaded = () => page.waitForResponse(r => r.url().endsWith("/expenses"));
+    const loaded = () => page.waitForResponse(r => r.url().includes("/ledger") || r.url().endsWith("/expenses"));
     await Promise.all([loaded(), page.goto("https://test.local/miniapp")]);
     await Promise.all([loaded(), page.click("#recheck")]);
     assert.equal(pending.length, 1);

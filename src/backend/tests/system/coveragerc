@@ -1,0 +1,13 @@
+# Coverage of the running application during system tests. Unit tests are measured separately.
+[run]
+branch = true
+source = app
+parallel = true
+# SQLAlchemy's asyncio layer runs in greenlets and image work runs in threads.
+concurrency = greenlet, thread
+relative_files = true
+
+[report]
+exclude_also =
+    if TYPE_CHECKING:
+    @abstractmethod

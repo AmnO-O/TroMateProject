@@ -22,7 +22,6 @@ from app.db.enums import (
 )
 from app.main import create_app
 from app.services.balance_service import SuggestedTransfer
-from app.services.errors import ServiceError
 from app.services.room_settings_service import (
     LeaveRoomResult,
     RoomSettingsOverview,
@@ -293,124 +292,6 @@ async def test_welcome_member_list_threshold_and_new_member_greeting_dedup() -> 
         assert "Xin chào" in sent_messages[2]
         assert "An" in sent_messages[2]
         assert "vừa tham gia" in sent_messages[2]
-
-    await engine.bot.session.close()
-
-
-@pytest.mark.asyncio
-async def test_new_photo_receipt_success_unreadable_and_quota_exhausted() -> None:
-    settings = _test_settings()
-    room_service = SimpleNamespace(register_member=AsyncMock())
-    draft_id = uuid.uuid4()
-    bill_service = SimpleNamespace(
-        scan_receipt=AsyncMock(),
-        create_expense_or_draft=AsyncMock(
-            return_value=SimpleNamespace(
-                expense_id=draft_id,
-                description="Siêu thị Co.opmart",
-                total_amount=240000,
-                category_name="Groceries",
-                splits=(
-                    SimpleNamespace(display_name="Minh", share_amount=120000),
-                    SimpleNamespace(display_name="Lan", share_amount=120000),
-                ),
-            )
-        ),
-    )
-    engine = AiogramEngine(
-        settings,
-        room_service=room_service,
-        bill_service=bill_service,
-    )
-    engine.username = "tromate_bot"
-    replies: list[tuple[str, object]] = []
-
-    async def fake_answer(self, text, **kwargs):
-        replies.append((text, kwargs.get("reply_markup")))
-        return None
-
-    async def fake_download_file(file_path, destination):
-        destination.write(b"\xff\xd8\xff\xe0fake-jpeg")
-
-    photo_payload = {
-        "update_id": 200,
-        "message": {
-            "message_id": 20,
-            "date": 1700000010,
-            "chat": {"id": -100888, "type": "supergroup", "title": "Phòng 302"},
-            "from": {"id": 2001, "is_bot": False, "first_name": "Minh"},
-            "caption": "/new Đi siêu thị",
-            "photo": [
-                {
-                    "file_id": "small_id",
-                    "file_unique_id": "u1",
-                    "width": 90,
-                    "height": 90,
-                },
-                {
-                    "file_id": "large_id",
-                    "file_unique_id": "u2",
-                    "width": 800,
-                    "height": 600,
-                },
-            ],
-        },
-    }
-
-    with (
-        patch.object(
-            engine.bot,
-            "get_file",
-            new=AsyncMock(return_value=SimpleNamespace(file_path="p.jpg")),
-        ),
-        patch.object(engine.bot, "download_file", side_effect=fake_download_file),
-        patch.object(Message, "answer", fake_answer),
-        patch.object(engine, "_record_usage_event", new=AsyncMock()),
-    ):
-        # Case 1: success
-        bill_service.scan_receipt.return_value = SimpleNamespace(
-            attachment_id=uuid.uuid4(),
-            status="OK",
-            document_type="RECEIPT",
-            total_amount=240000,
-            description="Siêu thị Co.opmart",
-            category_id=uuid.uuid4(),
-            scans_remaining=19,
-        )
-        await engine.dp.feed_update(
-            engine.bot, Update.model_validate(photo_payload, context={"bot": engine.bot})
-        )
-        assert len(replies) == 1
-        assert "240,000đ" in replies[0][0]
-        callbacks = [btn.callback_data for row in replies[0][1].inline_keyboard for btn in row]
-        assert f"dbdraft:share:{draft_id}" in callbacks
-        assert f"dbdraft:cancel:{draft_id}" in callbacks
-
-        # Case 2: UNREADABLE
-        bill_service.scan_receipt.return_value = SimpleNamespace(
-            attachment_id=uuid.uuid4(),
-            status="UNREADABLE",
-            document_type="RECEIPT",
-            total_amount=None,
-            description="",
-            category_id=None,
-            scans_remaining=19,
-        )
-        await engine.dp.feed_update(
-            engine.bot, Update.model_validate(photo_payload, context={"bot": engine.bot})
-        )
-        assert len(replies) == 2
-        assert "bị mờ" in replies[1][0]
-
-        # Case 3: SCAN_QUOTA_EXHAUSTED
-        bill_service.scan_receipt.side_effect = ServiceError(
-            "Hết lượt quét", code="SCAN_QUOTA_EXHAUSTED"
-        )
-        await engine.dp.feed_update(
-            engine.bot, Update.model_validate(photo_payload, context={"bot": engine.bot})
-        )
-        assert len(replies) == 3
-        assert "hết lượt quét" in replies[2][0].lower()
 
     await engine.bot.session.close()
 
