@@ -219,6 +219,19 @@ class SchedulerTickStats:
     jobs_failed: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class _DebtReminderClaim:
+    """A UC10 reminder recorded as sent; ``previous_stage`` restores it if sending fails."""
+
+    room: Room
+    member: RoomMember
+    debt_since: datetime
+    previous_stage: int
+    stage: int
+    net_balance: int
+    transfers: tuple[SuggestedTransfer, ...]
+
+
 def _scheduler_repo(uow: Any) -> SchedulerRepository:
     existing = getattr(uow, "scheduler", None)
     if existing is not None:
@@ -560,64 +573,92 @@ class SchedulerService:
                 self._durations.debt_reminder_second,
             )
         for candidate in candidates:
-            async with self._uow_factory() as uow:
-                room = await uow.rooms.get_room(candidate.room_id)
-                if room is None:
-                    continue
-                member = next((m for m in room.members if m.id == candidate.id), None)
-                if (
-                    member is None
-                    or member.status != MemberStatus.ACTIVE
-                    or member.debt_since is None
-                ):
-                    continue
+            # The stage is committed before sending, so neither another worker nor a retry
+            # after a crash can send the same reminder again.
+            claim = await self._claim_debt_reminder(candidate.id, now)
+            if claim is None:
+                continue
+            notified = await self._safe_notify(
+                self._notifier.notify_debt_reminder(
+                    room=claim.room,
+                    member=claim.member,
+                    stage=claim.stage,
+                    net_balance=claim.net_balance,
+                    transfers=claim.transfers,
+                ),
+                context=f"debt reminder stage={claim.stage} member={claim.member.id}",
+            )
+            if not notified:
+                await self._release_debt_reminder(claim)
+            elif claim.stage == 1:
+                stats.debt_reminders_24h += 1
+            else:
+                stats.debt_reminders_48h += 1
 
-                effective = await self._compute_effective_balances(uow, room.id)
-                balance = effective.get(member.id, 0)
-                if balance >= 0:
-                    # UC10-AF01/AF02: cleared by ledger or in-flight PAID/UNDER_REVIEW payment.
-                    member.debt_since = None
-                    member.debt_reminder_stage = 0
-                    await uow.commit()
-                    continue
+    async def _claim_debt_reminder(
+        self, member_id: uuid.UUID, now: datetime
+    ) -> _DebtReminderClaim | None:
+        """Recheck eligibility under the member's row lock and record the stage as sent."""
 
-                elapsed = now - _ensure_utc(member.debt_since)
-                if (
-                    member.debt_reminder_stage == 0
-                    and elapsed >= self._durations.debt_reminder_first
-                ):
-                    next_stage = 1
-                elif (
-                    member.debt_reminder_stage == 1
-                    and elapsed >= self._durations.debt_reminder_second
-                ):
-                    next_stage = 2
-                else:
-                    continue
+        async with self._uow_factory() as uow:
+            member = await _scheduler_repo(uow).get_room_member(member_id, for_update=True)
+            if (
+                member is None
+                or member.status != MemberStatus.ACTIVE
+                or member.debt_since is None
+            ):
+                return None
+            room = await uow.rooms.get_room(member.room_id)
+            if room is None:
+                return None
 
-                users_with_bank = await self._users_with_bank_accounts(uow, room)
-                transfers = self._transfers_for_debtor(
-                    room, effective, member.id, users_with_bank=users_with_bank
-                )
-                notified = await self._safe_notify(
-                    self._notifier.notify_debt_reminder(
-                        room=room,
-                        member=member,
-                        stage=next_stage,
-                        net_balance=balance,
-                        transfers=transfers,
-                    ),
-                    context=f"debt reminder stage={next_stage} member={member.id}",
-                )
-                if not notified:
-                    continue
-
-                member.debt_reminder_stage = next_stage
+            effective = await self._compute_effective_balances(uow, room.id)
+            balance = effective.get(member.id, 0)
+            if balance >= 0:
+                # UC10-AF01/AF02: cleared by ledger or in-flight PAID/UNDER_REVIEW payment.
+                member.debt_since = None
+                member.debt_reminder_stage = 0
                 await uow.commit()
-                if next_stage == 1:
-                    stats.debt_reminders_24h += 1
-                else:
-                    stats.debt_reminders_48h += 1
+                return None
+
+            previous_stage = member.debt_reminder_stage
+            elapsed = now - _ensure_utc(member.debt_since)
+            if previous_stage < 2 and elapsed >= self._durations.debt_reminder_second:
+                # Also after downtime past 48h: one reminder, not the 24h and 48h ones in a row.
+                stage = 2
+            elif previous_stage == 0 and elapsed >= self._durations.debt_reminder_first:
+                stage = 1
+            else:
+                return None
+
+            users_with_bank = await self._users_with_bank_accounts(uow, room)
+            transfers = self._transfers_for_debtor(
+                room, effective, member.id, users_with_bank=users_with_bank
+            )
+            member.debt_reminder_stage = stage
+            await uow.commit()
+            return _DebtReminderClaim(
+                room=room,
+                member=member,
+                debt_since=member.debt_since,
+                previous_stage=previous_stage,
+                stage=stage,
+                net_balance=balance,
+                transfers=transfers,
+            )
+
+    async def _release_debt_reminder(self, claim: _DebtReminderClaim) -> None:
+        """Undo the claim of a reminder that failed to send, so the next sweep retries it."""
+
+        async with self._uow_factory() as uow:
+            member = await _scheduler_repo(uow).get_room_member(claim.member.id, for_update=True)
+            if (
+                member is not None
+                and member.debt_since == claim.debt_since
+                and member.debt_reminder_stage == claim.stage
+            ):
+                member.debt_reminder_stage = claim.previous_stage
+                await uow.commit()
 
     async def _compute_effective_balances(
         self, uow: UnitOfWork, room_id: uuid.UUID

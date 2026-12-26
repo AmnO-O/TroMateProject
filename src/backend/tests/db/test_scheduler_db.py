@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -203,6 +204,37 @@ async def test_db_uc10_debt_reminders_and_uc08_payment_confirm_reminder(
     assert s49.debt_reminders_24h == 0
     assert s49.debt_reminders_48h == 0
     assert s49.payment_confirm_reminders == 0
+
+
+async def test_db_uc10_concurrent_schedulers_send_each_debt_reminder_once(uow_factory) -> None:
+    room = await make_room(uow_factory)
+    t0 = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+    await make_expense(uow_factory, room, deadline=t0, total=300_000)
+
+    class _SlowNotifier(_RecordingNotifier):
+        async def notify_debt_reminder(self, **kwargs: Any) -> None:
+            await super().notify_debt_reminder(**kwargs)
+            await asyncio.sleep(0.2)
+
+    notifier = _SlowNotifier()
+    workers = [
+        SchedulerService(
+            uow_factory=uow_factory,
+            durations=DurationSettings(_env_file=None),
+            notifier=notifier,
+        )
+        for _ in range(3)
+    ]
+    await workers[0].tick(now=t0)
+
+    for hours, stage in ((24, 1), (48, 2)):
+        notifier.calls.clear()
+        await asyncio.gather(*(w.tick(now=t0 + timedelta(hours=hours)) for w in workers))
+        reminders = [kwargs for name, kwargs in notifier.calls if name == "debt_reminder"]
+        assert sorted(str(r["member"].id) for r in reminders) == sorted(
+            [str(room.lan.member_id), str(room.minh.member_id)]
+        )
+        assert {r["stage"] for r in reminders} == {stage}
 
 
 async def test_db_uc13_vote_uc15_expiry_and_skip_locked_jobs(
