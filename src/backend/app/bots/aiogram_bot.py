@@ -48,8 +48,12 @@ from app.bots.common import (
 )
 from app.bots.expense_card import (
     build_confirmation_keyboard,
+    build_draft_category_keyboard,
+    build_draft_edit_menu_keyboard,
+    build_draft_members_keyboard,
     build_draft_summary_keyboard,
     render_confirmation_card_html,
+    render_draft_edit_menu_html,
     render_draft_summary_html,
 )
 from app.bots.interface import (
@@ -930,11 +934,22 @@ class AiogramEngine(BotEngine):
 
         await callback.answer("Thao tác không hợp lệ.", show_alert=True)
 
+    async def _edit_draft_message(
+        self, message: Message, text: str, reply_markup: InlineKeyboardMarkup
+    ) -> None:
+        try:
+            await message.edit_text(text, reply_markup=reply_markup)
+        except TelegramBadRequest as exc:
+            if "not modified" not in exc.message.lower():
+                raise
+
     async def _on_draft_action(self, callback: CallbackQuery) -> None:
         parts = (callback.data or "").split(":")
-        if len(parts) != 3 or parts[0] != "draft":
+        if len(parts) not in {3, 4} or parts[0] != "draft":
             return
-        _, action, raw_id = parts
+        action = parts[1]
+        raw_id = parts[2]
+        raw_idx = parts[3] if len(parts) == 4 else None
         try:
             draft_id = uuid.UUID(raw_id)
         except ValueError:
@@ -960,9 +975,10 @@ class AiogramEngine(BotEngine):
             updated = draft.with_auto_confirm_disabled()
             self._store_draft(updated)
             summary = self._draft_to_summary(updated)
-            await callback.message.edit_text(
+            await self._edit_draft_message(
+                callback.message,
                 render_draft_summary_html(summary),
-                reply_markup=build_draft_summary_keyboard(summary),
+                build_draft_summary_keyboard(summary),
             )
             await callback.answer("Đã tắt tự động xác nhận.")
             return
@@ -976,12 +992,113 @@ class AiogramEngine(BotEngine):
             await callback.answer("Đã hủy.")
             return
 
-        if action == "edit":
+        if action in {"edit", "menu"}:
+            summary = self._draft_to_summary(draft)
+            await self._edit_draft_message(
+                callback.message,
+                render_draft_edit_menu_html(summary),
+                build_draft_edit_menu_keyboard(draft_id),
+            )
+            await callback.answer()
+            return
+
+        if action == "back":
+            summary = self._draft_to_summary(draft)
+            await self._edit_draft_message(
+                callback.message,
+                render_draft_summary_html(summary),
+                build_draft_summary_keyboard(summary),
+            )
+            await callback.answer()
+            return
+
+        if action == "text":
+            participants = ", ".join(s.display_name for s in draft.splits)
             await callback.answer()
             await callback.message.answer(
-                f"UC01 {draft_id}\nNhập lại nội dung khoản chi để cập nhật bản nháp:",
+                f"UC01 {draft_id}\n"
+                "Nhập lại nội dung khoản chi để cập nhật bản nháp:\n"
+                f"• Nội dung: {escape(draft.description)}\n"
+                f"• Số tiền: {draft.total_amount:,}đ\n"
+                f"• Danh mục: {escape(draft.category_name)}\n"
+                f"• Người tham gia: {escape(participants)}",
                 reply_markup=ForceReply(force_reply=True),
             )
+            return
+
+        if action == "cat":
+            categories = await self._expense_service.list_room_categories(draft.room_id)
+            await self._edit_draft_message(
+                callback.message,
+                "🏷️ <b>Chọn danh mục mới cho bản nháp:</b>",
+                build_draft_category_keyboard(draft_id, categories, draft.category_id),
+            )
+            await callback.answer()
+            return
+
+        if action == "sc":
+            if raw_idx is None:
+                await callback.answer("Yêu cầu không hợp lệ.", show_alert=True)
+                return
+            try:
+                idx = int(raw_idx)
+            except ValueError:
+                await callback.answer("Yêu cầu không hợp lệ.", show_alert=True)
+                return
+            categories = await self._expense_service.list_room_categories(draft.room_id)
+            if idx < 0 or idx >= len(categories):
+                await callback.answer("Danh mục không hợp lệ.", show_alert=True)
+                return
+            cat_id, cat_name, _ = categories[idx]
+            updated = draft.with_category(cat_id, cat_name)
+            self._store_draft(updated)
+            summary = self._draft_to_summary(updated)
+            await self._edit_draft_message(
+                callback.message,
+                render_draft_edit_menu_html(summary),
+                build_draft_edit_menu_keyboard(draft_id),
+            )
+            await callback.answer(f"Đã đổi danh mục: {cat_name}")
+            return
+
+        if action == "mem":
+            members = await self._expense_service.list_room_active_members(draft.room_id)
+            selected_amounts = {s.member_id: s.share_amount for s in draft.splits}
+            await self._edit_draft_message(
+                callback.message,
+                f"👥 <b>Chọn người tham gia (chia đều {draft.total_amount:,}đ):</b>",
+                build_draft_members_keyboard(draft_id, members, selected_amounts),
+            )
+            await callback.answer()
+            return
+
+        if action == "sm":
+            if raw_idx is None:
+                await callback.answer("Yêu cầu không hợp lệ.", show_alert=True)
+                return
+            try:
+                idx = int(raw_idx)
+            except ValueError:
+                await callback.answer("Yêu cầu không hợp lệ.", show_alert=True)
+                return
+            members = await self._expense_service.list_room_active_members(draft.room_id)
+            if idx < 0 or idx >= len(members):
+                await callback.answer("Thành viên không hợp lệ.", show_alert=True)
+                return
+            member_id, member_name, _ = members[idx]
+            try:
+                updated = draft.with_toggled_participant(member_id, member_name)
+            except ServiceError as exc:
+                await callback.answer(exc.message[:200], show_alert=True)
+                return
+            self._store_draft(updated)
+            selected_amounts = {s.member_id: s.share_amount for s in updated.splits}
+            await self._edit_draft_message(
+                callback.message,
+                f"👥 <b>Chọn người tham gia (chia đều {updated.total_amount:,}đ):</b>",
+                build_draft_members_keyboard(draft_id, members, selected_amounts),
+            )
+            await callback.answer("Đã cập nhật người tham gia.")
             return
 
         if action == "share":
