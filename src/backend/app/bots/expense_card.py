@@ -141,8 +141,15 @@ def render_confirmation_card_html(card: ConfirmationCardDTO) -> str:
         "",
         "<b>Chi tiết chia tiền:</b>",
     ]
+    tag_participants = card.status in {"PENDING", "DISPUTED"}
     for split in card.splits:
-        lines.append(f"• {escape(split.display_name)}: {split.share_amount:,}đ")
+        escaped_name = escape(split.display_name)
+        name_html = (
+            f'<a href="tg://user?id={split.telegram_user_id}">{escaped_name}</a>'
+            if tag_participants and split.telegram_user_id is not None
+            else escaped_name
+        )
+        lines.append(f"• {name_html}: {split.share_amount:,}đ")
 
         if card.voter_count:
             lines[-1] += f" · {_decision_label(split.decision)}"
