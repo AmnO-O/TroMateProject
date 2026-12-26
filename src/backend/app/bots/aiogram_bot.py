@@ -1308,7 +1308,10 @@ class AiogramEngine(BotEngine):
             status=review.status.value,
             splits=tuple(
                 SplitLineDTO(
-                    s.display_name, s.share_amount, s.decision.value if s.decision else "PENDING"
+                    s.display_name,
+                    s.share_amount,
+                    s.decision.value if s.decision else "PENDING",
+                    s.telegram_user_id,
                 )
                 for s in review.splits
             ),

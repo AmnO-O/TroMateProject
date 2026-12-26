@@ -132,6 +132,7 @@ class ReviewedSplit:
     display_name: str
     share_amount: int
     decision: ApprovalDecision | None
+    telegram_user_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -920,6 +921,7 @@ class ExpenseService:
                     names.get(s.member_id, "Thành viên"),
                     s.share_amount,
                     votes.get(s.member_id),
+                    members[s.member_id].telegram_user_id if s.member_id in members else None,
                 )
                 for s in expense.splits
             ),
