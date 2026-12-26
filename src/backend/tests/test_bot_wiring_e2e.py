@@ -129,7 +129,13 @@ async def test_onboarding_welcome_card_room_join_and_member_leave() -> None:
         context={"bot": engine.bot},
     )
 
-    with patch.object(engine.bot, "send_message", side_effect=fake_send_message):
+    # Telegram may refuse the member list; the welcome card is sent without it.
+    unavailable = AsyncMock(side_effect=RuntimeError("Telegram is unavailable"))
+    with (
+        patch.object(engine.bot, "send_message", side_effect=fake_send_message),
+        patch.object(engine.bot, "get_chat_administrators", unavailable),
+        patch.object(engine.bot, "get_chat_member_count", unavailable),
+    ):
         await engine.dp.feed_update(engine.bot, my_chat_update)
 
         assert room_service.register_member.await_count == 1

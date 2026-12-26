@@ -274,3 +274,91 @@ async def test_submit_dispute_uses_authenticated_member(client, settings, fake_e
     assert kwargs["telegram_user_id"] == 123456789 and kwargs["expense_id"] == expense_id
     assert kwargs["reason"] == "OTHER" and kwargs["note"] == "Sai kỳ"
     fake_engine.wake_delivery.assert_called_once_with()
+
+
+@pytest.fixture
+def expense_engine(fake_engine):
+    fake_engine.expense_service = AsyncMock()
+    fake_engine.wake_delivery = Mock()
+    return fake_engine
+
+
+def room_headers(settings, **fields) -> dict[str, str]:
+    fields = base_fields(**{"start_param": "room_-100"} | fields)
+    return {"X-Telegram-Init-Data": sign_fields(fields, settings.telegram_bot_token)}
+
+
+INVOICE = {"period": "2026-12", "rent": 3_000_000}
+
+
+async def test_invoice_preview_and_share(client, settings, expense_engine) -> None:
+    service, headers = expense_engine.expense_service, room_headers(settings)
+    service.review_invoice.return_value = {"total": 3_000_000, "token": "a" * 64}
+    response = await client.post("/api/miniapp/invoice", headers=headers, json=INVOICE)
+    assert response.status_code == 200 and response.json()["total"] == 3_000_000
+    chat_id, user_id, invoice, token, secret = service.review_invoice.await_args.args
+    assert (chat_id, user_id, invoice.rent, token) == (-100, 123456789, 3_000_000, None)
+    assert secret == settings.telegram_bot_token
+    expense_engine.wake_delivery.assert_not_called()
+
+    service.review_invoice.return_value = {"expense_id": uuid.uuid4()}
+    response = await client.post(
+        "/api/miniapp/invoice", headers=headers | {"X-Invoice-Review": "a" * 64}, json=INVOICE
+    )
+    assert response.status_code == 200
+    assert service.review_invoice.await_args.args[3] == "a" * 64
+    expense_engine.wake_delivery.assert_called_once_with()
+
+
+async def test_invoice_errors(client, settings, expense_engine) -> None:
+    path, headers = "/api/miniapp/invoice", room_headers(settings)
+    assert (await client.post(path, json=INVOICE)).status_code == 401
+    outside = room_headers(settings, start_param="group")
+    assert (await client.post(path, headers=outside, json=INVOICE)).status_code == 400
+    bad_token = headers | {"X-Invoice-Review": "short"}
+    assert (await client.post(path, headers=bad_token, json=INVOICE)).status_code == 422
+    bad_period = INVOICE | {"period": "2026-13"}
+    assert (await client.post(path, headers=headers, json=bad_period)).status_code == 422
+    expense_engine.expense_service.review_invoice.assert_not_awaited()
+
+    expense_engine.expense_service.review_invoice.side_effect = PermissionDeniedError("no")
+    response = await client.post(path, headers=headers, json=INVOICE)
+    assert response.status_code == 403 and response.json()["detail"]["message"] == "no"
+
+
+async def test_invoice_needs_an_engine_with_expenses(client, settings) -> None:
+    response = await client.post(
+        "/api/miniapp/invoice", headers=room_headers(settings), json=INVOICE
+    )
+    assert response.status_code == 503
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({"utility": "water", "price": 1}, 200),
+        ({"utility": "water", "price": 0}, 422),
+        ({"utility": "water", "price": "20000"}, 422),
+        ({"utility": "gas", "price": 20_000}, 422),
+    ],
+)
+async def test_tariff_validation(client, settings, expense_engine, body, status) -> None:
+    response = await client.put(
+        "/api/miniapp/invoice/tariff", headers=room_headers(settings), json=body
+    )
+    assert response.status_code == status
+    save = expense_engine.expense_service.save_invoice_tariff
+    if status == 200:
+        save.assert_awaited_once_with(-100, 123456789, "water", 1)
+    else:
+        save.assert_not_awaited()
+
+
+async def test_tariff_is_limited_to_the_room_rep(client, settings, expense_engine) -> None:
+    expense_engine.expense_service.save_invoice_tariff.side_effect = PermissionDeniedError("no")
+    response = await client.put(
+        "/api/miniapp/invoice/tariff",
+        headers=room_headers(settings),
+        json={"utility": "water", "price": 1},
+    )
+    assert response.status_code == 403

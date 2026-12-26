@@ -354,9 +354,33 @@ uv run ruff check .
 
 `aiogram` is an optional extra required for the UC01 bot tests (`tests/test_uc01_new_command.py`);
 running `uv run pytest` without `--extra all` (or `--extra aiogram`) skips them.
-The tests use a fake bot engine, so they do not need a real Telegram token or
-network access. Database integration tests (`tests/db/`) are skipped unless
+The tests do not need a real Telegram token, `.env` or network access: `tests/conftest.py` ignores
+`.env` and fails a unit test that tries to open a connection. Database integration tests (`tests/db/`) are skipped unless
 `TEST_DATABASE_URL` is set; see [Database tests](#database-tests).
+
+### Unit tests with coverage
+
+Each main component has a named unit-testing agent (SCRUM-155). One command runs them all and
+measures statement, method and branch coverage:
+
+```bash
+uv run --all-extras --group system python -m tests.unit
+```
+
+It needs no PostgreSQL, Telegram, Gemini or browser. The command fails if a test fails or statement
+coverage is below 80%.
+
+| Output in `unit-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, coverage, agent-to-component mapping, result of every test |
+| `pytest.txt` | Test log |
+| `coverage.txt`, `coverage.xml`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/unit-tests/`.
+- `--agent NAME` runs one agent, for example `--agent settlement`; `--output DIR` writes somewhere
+  else. Such a partial run reports its own, lower coverage.
+- `tests/unit/agents.py` maps each agent to its modules and test files.
+  `tests/test_unit_agents.py` fails if a new module or test file has no agent.
 
 ### System tests
 
