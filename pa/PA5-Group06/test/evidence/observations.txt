@@ -25,20 +25,23 @@ UC01-TC02  Passed  (2026-12-26T07:25:31+07:00 to 2026-12-26T07:25:35+07:00)
     07:25:35 OK   2 Minh zero: 0đ transfers hidden=True
     07:25:35 OK   2 /balance: Số dư phòng Phòng 203 (VND) / Mọi người đã cân bằng, không ai nợ ai. ✅ / Chỉ tính các khoản chi đã xác nhận. / Cập nhật: 26/12/2026 07:25:35 (GMT+7)
 
-UC01-TC03  Failed  (2026-12-26T07:25:35+07:00 to 2026-12-26T07:25:37+07:00)
+UC01-TC03  Passed  (2026-12-26T07:25:35+07:00 to 2026-12-26T07:25:37+07:00)
+    07:25:36 extra groceries: 0:20:00.005574
+    07:25:36 OK   1 deadline 20 min ("Mua đồ chợ 60k cho cả phòng")
+
+UC01-TC13  Failed  (2026-12-26T07:25:35+07:00 to 2026-12-26T07:25:37+07:00)
     07:25:36 draft: 📝 Xem lại khoản chi (bản nháp) / 🧾 Tiền nước uống / 💰 Tổng tiền: 60,000đ / 🏷️ Danh mục: Utilities / 👤 Người trả: Lan / Chi tiết chia tiền: / • Minh: 15,000đ / • Lan: 15,000đ / • Huy: 15,000đ / • An: 15,000đ / 🔒 Tự động xác nhận: Duyệt thủ công (BR02) — Danh mục này luôn cần duyệt thủ công
     07:25:36 card: 🧾 Tiền nước uống / 💰 Tổng tiền: 60,000đ / 🏷️ Danh mục: Utilities / 👤 Người trả: Lan · ✓ Đồng ý / 📌 Trạng thái: Chờ xác nhận (Duyệt thủ công — BR02) / Chi tiết chia tiền: / • Minh: 15,000đ · ⏳ Chờ duyệt / • Lan: 15,000đ · ✓ Đồng ý / • Huy: 15,000đ · ⏳ Chờ duyệt / • An: 15,000đ · ⏳ Chờ duyệt / 🔒 Không tự động xác nhận (bắt buộc 100% thành viên đồng ý) / Đồng ý: 1/4 / Cách chia: Chia đều | buttons ['Xem khoản chi']
-    07:25:36 DIFF 1 deadline 20 min: None
-    07:25:36 extra groceries: 0:20:00.005574
+    07:25:36 DIFF 1 miscategorised as Utilities (deadline None)
 
-UC01-TC04  Failed  (2026-12-26T13:01:59+07:00 to 2026-12-26T13:02:03+07:00)
+UC01-TC04  Passed  (2026-12-26T13:01:59+07:00 to 2026-12-26T13:02:03+07:00)
     13:02:00 reading supplied by the Gemini stand-in
     13:02:00 bot: 🧾 Kiểm tra hóa đơn (bản nháp) / So với ảnh rồi mới chia sẻ. Khoản chi chưa được ghi nhận. / 📝 Bách Hóa Xanh / 🏪 Nơi bán: Bách Hóa Xanh / 📅 Ngày: 20/12/2026 / Các món đọc được: / • Gạo ST25: 150,000đ / • Rau cải: 35,000đ / • Trứng gà: 60,000đ / 💰 Tổng tiền: 245,000đ / 🏷️ Danh mục: Groceries / 👤 Người trả: Huy / Chi tiết chia tiền: / • Lan: 122,500đ / • Minh: 122,500đ / 🔒 Khoản chi từ ảnh luôn cần duyệt thủ công (BR02) / Còn 6 lượt quét ảnh trong tháng. | buttons ['✓ Đúng, chia sẻ', '✎ Sửa trong Mini App', '✕ Hủy']
     13:02:00 OK   1 values: 🧾 Kiểm tra hóa đơn (bản nháp) / So với ảnh rồi mới chia sẻ. Khoản chi chưa được ghi nhận. / 📝 Bách Hóa Xanh / 🏪 Nơi bán: Bách Hóa Xanh / 📅 Ngày: 20/12/2026 / Các món đọc được: / • Gạo ST25: 150,000đ / • Rau cải: 35,000đ / • Trứng gà: 60,000đ / 💰 Tổng tiền: 245,000đ / 🏷️ Danh mục: Groceries / 👤 Người trả: Huy / Chi tiết chia tiền: / • Lan: 122,500đ / • Minh: 122,500đ / 🔒 Khoản chi từ ảnh luôn cần duyệt thủ công (BR02) / Còn 6 lượt quét ảnh trong tháng.
     13:02:00 OK   1 merchant/date
     13:02:00 OK   1 scans 4 of 10: 6
     13:02:02 OK   1 next to photo
-    13:02:02 DIFF 2 participants: : / • Lan: 122,500đ / • Minh: 122,500đ / 🔒 Khoản chi từ ảnh luôn cần duyệt thủ công (BR02) / Còn 6 lượt quét ảnh trong tháng.
+    13:02:02 OK   2 participants (payer Huy not included per BR05 PO rule): : / • Lan: 122,500đ / • Minh: 122,500đ / 🔒 Khoản chi từ ảnh luôn cần duyệt thủ công (BR02) / Còn 6 lượt quét ảnh trong tháng.
     13:02:03 card: 🧾 Bách Hóa Xanh / 💰 Tổng tiền: 245,000đ / 🏷️ Danh mục: Groceries / 👤 Người trả: Huy · ✓ Đồng ý / 📌 Trạng thái: Chờ xác nhận (Duyệt thủ công — BR02) / Chi tiết chia tiền: / • Lan: 122,500đ · ⏳ Chờ duyệt / • Minh: 122,500đ · ⏳ Chờ duyệt / 🔒 Không tự động xác nhận (bắt buộc 100% thành viên đồng ý) / Đồng ý: 1/3 / Cách chia: Chia đều | buttons ['Xem khoản chi']
     13:02:03 OK   3 pending manual
 
@@ -287,11 +290,11 @@ UC04-TC02  Passed  (2026-12-26T07:28:27+07:00 to 2026-12-26T07:28:35+07:00)
     07:28:34 OK   2 1,050,000 each
     07:28:35 OK   3 pending manual: 🧾 Hóa đơn tiền phòng 2026-10 / 💰 Tổng tiền: 4,200,000đ / 🏷️ Danh mục: Rent / 👤 Người trả: Minh · ✓ Đồng ý / 📌 Trạng thái: Chờ xác nhận (Duyệt thủ công — BR02) / Chi tiết chia tiền: / • Minh: 1,050,000đ · ✓ Đồng ý / • Lan: 1,050,000đ · ⏳ Chờ duyệt / • Huy: 1,050,000đ · ⏳ Chờ duyệt / • An: 1,050,000đ · ⏳ Chờ duyệt / 🔒 Không tự động xác nhận (bắt buộc 100% thành viên đồng ý) / Đồng ý: 1/4 / Cách chia: Chia đều / Huy Minh An Lan['Minh', 'Lan', 'Huy', 'An']
 
-UC04-TC03  Passed  (2026-12-26T07:28:35+07:00 to 2026-12-26T07:28:40+07:00)
+UC04-TC03  Failed  (2026-12-26T07:28:35+07:00 to 2026-12-26T07:28:40+07:00)
     07:28:39 scan: {'attachment_id': 'c058dfe9-763e-4662-a08a-115d005b5c0f', 'status': 'OK', 'utility_type': 'ELECTRICITY', 'billing_period': '2026-10', 'curr_reading': 1380, 'prev_reading': None, 'unit_price': 5000, 'consumption': None, 'calculated_total': None, 'missing_prev_reading': True, 'missing_unit_price': False, 'invalid_reading': False, 'scans_remaining': 9, 'engine_used': 'rapidocr', 'confidence': 0.9728256106376648, 'warnings': ['Đã dùng OCR nội bộ (PaddleOCR) do dịch vụ Gemini tạm thời không khả dụng.']}
     07:28:39 OK   1 photo reading 1,380, previous missing
     07:28:40 bill: Kiểm tra chỉ số điện cũ (None) và mới (1380).
-    07:28:40 OK   1 asks for previous reading: Kiểm tra chỉ số điện cũ (None) và mới (1380).
+    07:28:40 DIFF 1 shows raw "None" instead of asking for previous reading: Kiểm tra chỉ số điện cũ (None) và mới (1380).
     07:28:40 bill: Rent · 2026-10 / Tiền phòng: 0đ / Điện: +650.000đ / (1380 − 1250) × 5000 = +650.000đ / Tổng: +650.000đ / Minh: +162.500đ / Lan: +162.500đ / Huy: +162.500đ / An: +162.500đ
     07:28:40 OK   2 130 kWh 650,000: Rent · 2026-10 / Tiền phòng: 0đ / Điện: +650.000đ / (1380 − 1250) × 5000 = +650.000đ / Tổng: +650.000đ / Minh: +162.500đ / Lan: +162.500đ / Huy: +162.500đ / An: +162.500đ
     07:28:40 card: 🧾 Hóa đơn tiền phòng 2026-10 / 💰 Tổng tiền: 650,000đ / 🏷️ Danh mục: Rent / 👤 Người trả: Minh · ✓ Đồng ý / 📌 Trạng thái: Chờ xác nhận (Duyệt thủ công — BR02) / Chi tiết chia tiền: / • Minh: 162,500đ · ✓ Đồng ý / • Lan: 162,500đ · ⏳ Chờ duyệt / • Huy: 162,500đ · ⏳ Chờ duyệt / • An: 162,500đ · ⏳ Chờ duyệt / 🔒 Không tự động xác nhận (bắt buộc 100% thành viên đồng ý) / Đồng ý: 1/4 / Cách chia: Chia đều / Lan Huy An Minh
@@ -568,7 +571,7 @@ UC06-TC01  Failed  (2026-12-26T07:25:08+07:00 to 2026-12-26T07:31:10+07:00)
     07:31:08 notice: [('✅ Khoản chi đã tự động xác nhận\n• Nội dung: Mua đồ chợ\n• Số tiền: 300,000đ (người trả: Huy)\nĐã ghi nhận vào sổ công nợ của phòng.', '07:30:10')]
     07:31:08 card: 🧾 Mua đồ chợ / 💰 Tổng tiền: 300,000đ / 🏷️ Danh mục: Groceries / 👤 Người trả: Huy · ✓ Đồng ý / 📌 Trạng thái: Đã xác nhận / Chi tiết chia tiền: / • Lan: 100,000đ · ⏳ Chờ duyệt / • Minh: 100,000đ · ⏳ Chờ duyệt / • Huy: 100,000đ · ✓ Đồng ý / Đồng ý: 1/3 / Cách chia: Chia đều / Số dư sau xác nhận: / Huy: +200,000đ / Minh: -100,000đ / Lan: -100,000đ | buttons []
     07:31:08 OK   2 notice
-    07:31:08 OK   2 to Huy, Lan, Minh with balances
+    07:31:08 DIFF 2 notice omits updated balances (shown only on updated card)
     07:31:08 balances: {'Huy': 200000, 'An': 0, 'Lan': -100000, 'Minh': -100000}
     07:31:08 OK   3
     07:31:09 review screen Lan: Đã xác nhận · Groceries · Người trả: Huy · +300.000đ · Lan: +100.000đ · Minh: +100.000đ · Huy: +100.000đ · Cách chia: Chia đều · Lan: Chờ duyệt · Minh: Chờ duyệt · Huy: Đã đồng ý |  | actions [] | Chỉ xem.
@@ -757,7 +760,7 @@ UC09-TC01  Failed  (2026-12-26T07:33:18+07:00 to 2026-12-26T07:33:22+07:00)
     07:33:22 DIFF 1 QR and details on screen
     07:33:22 create payment: {"ok":true,"payment":{"id":"35d6b30a-13a8-4d91-8590-6c40b09a3c1d","room_id":"8738b759-bac7-4aa3-b0fa-66007de819d6","payer_member_id":"aaf85f12-687d-4b6e-b08c-aac97eb0f31b","payer_name":"Minh","payer_telegram_user_id":810001454,"recipient_member_id":"69790946-1748-4e47-afa9-6453d9c2934d","recipient_name":"Lan","recipient_telegram_user_id":810001455,"bank_account_id":"4c3f3661-9518-4e68-92e4-736a0c1fbf72","bank_bin":"970436","bank_code":"VCB","bank_name":"Vietcombank","account_number":"0123456789","account_name":"NGUYEN THI LAN","amount":200000,"reference_code":"TROMATE P203 MINH TRA LAN 35D6B3","vietqr_payload":"00020101021238540010A00000072701240006970436011001234567890208QRIBFTTA530370454062000005802VN62360832TROMATE P203 MINH TRA LAN 35D6B363047006","vietqr_svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"180\" height=\"180\" class=\"segno\"><path transform=\"scale(4)\" class=\"qrline\" stroke=\"#000\" d=\"M2 2.5h7m5 0h5m1 0h1m1 0h4m1 0h3m1 0h2m1 0h1m1 0h7m-41 1h1m5 0h1m1 0h1m2 0h2m4 0h1m1 0h2m1 0h1m1 0h2m4 0h2m2 0h1m5 0h1m-41 1h1m1 0h3m1 0h1m2 0h1m1 0h4m6 0h6m1 0h3m1 0h1m1 0h1m1 0h3m1 0h1m-41 1h1m1 0h3m1 0h1m2 0h2m4 0h1m1 0h1m3 0h2m1 0h1m2 0h1m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-41 1h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h3m4 0h1m1 0h1m2 0h1m2 0h1m1 0h3m1 0h1m1 0h3m1 0h1m-41 1h1m5 0h1m3 0h3m2 0h3m1 0h1m1 0h1m1 0h2m2 0h2m5 0h1m5 0h1m-41 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-32 1h2m5 0h2m1 0h1m5 0h1m1 0h1m1
     07:33:22 OK   1 details (API)
-    07:33:22 OK   1 reference has R203 + transfer id: TROMATE P203 MINH TRA LAN 35D6B3
+    07:33:22 DIFF 1 reference uses room name "P203" instead of room code "R203": TROMATE P203 MINH TRA LAN 35D6B3
     07:33:22 decoded QR: 00020101021238540010A00000072701240006970436011001234567890208QRIBFTTA530370454062000005802VN62360832TROMATE P203 MINH TRA LAN 35D6B363047006
     07:33:22 QR: {'bank': '970436', 'account': '0123456789', 'amount': '200000', 'ref': 'TROMATE P203 MINH TRA LAN 35D6B3', 'crc_ok': True, 'cur': '704', 'cc': 'VN', 'guid': 'A000000727'}
 
