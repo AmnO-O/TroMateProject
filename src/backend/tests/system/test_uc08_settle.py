@@ -1,6 +1,6 @@
 """UC08 Settle Net Debt.
 
-The release has no payment screen, so the scenarios call the Mini App API that it would use.
+Most scenarios call the Mini App API; the last ones use its payment sheet, including UC09.
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.system.features import known_defect, scenario, specified
 from tests.system.harness import DATA_DIR, DAY, Member, Room, confirmed_debts
@@ -165,7 +166,6 @@ def test_status_change_notices(room, payment):
 
 
 @scenario("UC08-S09", "error", "S3.3")
-@known_defect("SYS-DEF-06", "One debt can be paid and settled several times")
 def test_debt_is_settled_once(room, payment):
     """Minh reports two payments for the same 200,000 debt; only one can settle it."""
 
@@ -175,5 +175,107 @@ def test_debt_is_settled_once(room, payment):
     for item in payments:
         step(room["Minh"], item, "paid")
         step(room["Lan"], item, "confirm")
-    with specified():
-        assert room.balances() == {"Huy": 100_000, "Lan": 0, "Minh": 0, "An": -100_000}
+    assert room.balances() == {"Huy": 100_000, "Lan": 0, "Minh": 0, "An": -100_000}
+
+
+def open_balance(ui, member: Member, start_param: str | None = None) -> Any:
+    page = ui.open(member, start_param)
+    page.click("[data-tab=balance]")
+    return page
+
+
+@scenario("UC08-S10", "normal", "S3.8", "S4.6", baseline="UC08-TC01, UC08-TC02, UC09-TC01")
+def test_pay_and_confirm_on_screen(system, ui):
+    """Lan adds her account, Minh pays from the QR code and Lan confirms, all in the Mini App."""
+
+    room = system.room()
+    confirmed_debts(room)
+    lan = open_balance(ui, room["Lan"])
+    lan.click("#bank-card summary")
+    expect(lan.locator("#bank-current")).to_contain_text("chưa có tài khoản")
+    lan.select_option("#bank-bin", "970436")
+    lan.fill("#bank-number", "0123456789")
+    lan.fill("#bank-owner", "NGUYEN THI LAN")
+    lan.click("#bank-form button")
+    expect(lan.locator("#bank-current")).to_contain_text("Vietcombank · 0123456789")
+
+    minh = open_balance(ui, room["Minh"])
+    minh.click("#transfers button:text('Thanh toán')")
+    details = minh.locator("#payment-details")
+    for text in ("Vietcombank", "0123456789", "NGUYEN THI LAN", "200.000đ", "TROMATE P203"):
+        expect(details).to_contain_text(text)
+    assert minh.locator("#payment-qr").evaluate("image => image.decode().then(() => image.width)")
+    minh.set_input_files("#payment-proof", DATA_DIR / "bank_transfer.jpg")
+    minh.click("text=Tôi đã chuyển")
+    expect(minh.locator("#payment-status")).to_have_text("Chờ người nhận xác nhận")
+    expect(minh.locator("#payment-qr")).to_be_hidden()
+    expect(minh.locator("#transfers")).to_contain_text("Chờ người nhận xác nhận")
+    expect(minh.locator("#transfers button:text('Thanh toán')")).to_have_count(0)
+    assert room.balances() == DEBTS
+
+    lan.click("#recheck")
+    lan.click("#transfers button:text('Xác nhận')")
+    expect(lan.locator("#payment-proof-image")).to_be_visible()
+    lan.click("text=Tôi đã nhận được tiền")
+    expect(lan.locator("#payment-status")).to_have_text("Đã nhận tiền")
+    expect(lan.locator("#payment-actions button")).to_have_count(0)
+    lan.click("#payment-close")
+    expect(lan.locator("#transfers")).not_to_contain_text("Minh")
+    assert room.balances() == {"Huy": 100_000, "Lan": 0, "Minh": 0, "An": -100_000}
+
+
+@scenario("UC08-S11", "alternative", "S3.8", "S3.9", "S4.7", baseline="UC08-TC05, UC09-TC07")
+def test_unsure_then_not_received_on_screen(room, ui):
+    """A reminder link opens the payment; Minh is unsure, reports it, then sends the reference."""
+
+    recipient = room["Lan"].member_id.replace("-", "")
+    minh = ui.open(room["Minh"], f"pay_{recipient}_{room.chat_id}")
+    expect(minh.locator("#payment-qr")).to_be_visible()
+    minh.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    for label, value in (("số tài khoản", "0123456789"), ("số tiền", "200000")):
+        minh.click(f"[aria-label='Chép {label}']")
+        expect(minh.locator(f"[aria-label='Chép {label}']")).to_have_text("Đã chép")
+        assert minh.evaluate("navigator.clipboard.readText()") == value
+    minh.click("text=Chưa chắc đã chuyển được")
+    expect(minh.locator("#payment-feedback")).to_contain_text("lịch sử giao dịch")
+    minh.click("#payment-close")
+    assert ("Minh", "Lan", 200_000) in room.transfers()
+
+    minh.click("#transfers button:text('Thanh toán')")
+    minh.click("text=Tôi đã chuyển")
+    expect(minh.locator("#payment-status")).to_have_text("Chờ người nhận xác nhận")
+    lan = open_balance(ui, room["Lan"])
+    lan.click("#transfers button:text('Xác nhận')")
+    lan.click("text=Chưa nhận được")
+    expect(lan.locator("#payment-status")).to_have_text("Đang đối soát")
+
+    minh.click("#payment-close")
+    minh.click("#recheck")
+    minh.click("#transfers button:text('Xem')")
+    minh.fill("#payment-ref", "FT26359123456789")
+    minh.click("text=Gửi mã giao dịch")
+    expect(minh.locator("#payment-details")).to_contain_text("FT26359123456789")
+    assert room.balances() == DEBTS
+
+    # Huy is not part of this payment: he sees it but gets no action.
+    huy = open_balance(ui, room["Huy"])
+    expect(huy.locator("#transfers")).to_contain_text("Đang đối soát")
+    expect(huy.locator("#transfers button")).to_have_count(0)
+
+
+@scenario("UC08-S12", "error", "S4.3", "S4.4", "S4.6", baseline="UC09-TC05, UC09-TC06")
+def test_bank_problems_on_screen(room, ui):
+    """An sees why there is no QR code; Minh reports wrong details and the QR code goes away."""
+
+    an = open_balance(ui, room["An"])
+    an.click("#transfers button:text('Thanh toán')")
+    expect(an.locator("#payment-feedback")).to_contain_text("chưa thêm tài khoản ngân hàng")
+    expect(an.locator("#payment-qr")).to_be_hidden()
+
+    minh = open_balance(ui, room["Minh"])
+    minh.click("#transfers button:text('Thanh toán')")
+    minh.click("text=Thông tin tài khoản sai")
+    expect(minh.locator("#payment-feedback")).to_contain_text("nhắc Lan")
+    expect(minh.locator("#payment-status")).to_have_text("Đã hủy")
+    expect(minh.locator("#payment-qr")).to_be_hidden()
+    assert room.balances() == DEBTS

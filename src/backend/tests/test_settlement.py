@@ -90,7 +90,9 @@ class FakeRoomRepo:
     async def get_room(self, room_id: uuid.UUID) -> Room | None:
         return self._store.rooms.get(room_id)
 
-    async def get_room_by_chat_id(self, telegram_chat_id: int) -> Room | None:
+    async def get_room_by_chat_id(
+        self, telegram_chat_id: int, *, for_update: bool = False
+    ) -> Room | None:
         for room in self._store.rooms.values():
             if room.telegram_chat_id == telegram_chat_id:
                 return room
@@ -547,6 +549,56 @@ async def test_uc08_af03_under_review_tx_ref_confirm_and_cancel() -> None:
     assert [(t.from_member_id, t.to_member_id, t.amount) for t in plan.suggested_transfers] == [
         (members["minh"].id, members["hao"].id, 100_000)
     ]
+
+
+@pytest.mark.asyncio
+async def test_one_debt_is_settled_at_most_once() -> None:
+    """SYS-DEF-06: two payments opened for Lan's 100,000 debt cannot both be reported."""
+
+    store = InMemoryStore()
+    members = _seed_room(store)
+    _seed_confirmed_debt(store, members)
+    service = SettlementService(uow_factory=lambda: FakeUoW(store))
+    await service.add_bank_account(101, "970436", "0123456789", "NGUYEN VAN HAO")
+    hao = members["hao"].id
+
+    first = await service.create_payment(-100302, 102, hao, 100_000)
+    second = await service.create_payment(-100302, 102, hao, 100_000)
+    partial = await service.create_payment(-100302, 102, hao, 40_000)
+    await service.mark_paid(partial.payment_id, -100302, 102)
+    with pytest.raises(ConflictError) as exc_info:
+        await service.mark_paid(first.payment_id, -100302, 102)
+    assert exc_info.value.code == "EXCEEDS_OUTSTANDING_DEBT"
+    assert "60,000đ" in exc_info.value.message
+
+    # Once the partial report is withdrawn the whole debt can be paid, but only once.
+    await service.cancel_payment_report(partial.payment_id, -100302, 102)
+    await service.mark_paid(first.payment_id, -100302, 102)
+    for _ in range(2):  # while the first is in flight, then after it is settled
+        with pytest.raises(ConflictError) as exc_info:
+            await service.mark_paid(second.payment_id, -100302, 102)
+        assert exc_info.value.code == "NO_OUTSTANDING_DEBT"
+        with pytest.raises(ConflictError):
+            await service.create_payment(-100302, 102, hao, 100_000)
+        if store.payments[first.payment_id].status == PaymentStatus.PAID:
+            await service.confirm_received(first.payment_id, -100302, 101)
+
+    net = await FakeLedgerRepo(store).net_balances(members["room"].id)
+    assert net.get(members["lan"].id, 0) == 0 and net[hao] == 100_000
+
+
+@pytest.mark.asyncio
+async def test_payment_must_match_a_debt() -> None:
+    """No payment above the debt, to someone who is owed nothing, or from a creditor."""
+
+    store = InMemoryStore()
+    members = _seed_room(store)
+    _seed_confirmed_debt(store, members)
+    service = SettlementService(uow_factory=lambda: FakeUoW(store))
+    for payer, recipient, amount in ((102, "hao", 100_001), (102, "minh", 1), (101, "lan", 1)):
+        with pytest.raises(ConflictError):
+            await service.create_payment(-100302, payer, members[recipient].id, amount)
+    assert store.payments == {}
 
 
 @pytest.mark.asyncio

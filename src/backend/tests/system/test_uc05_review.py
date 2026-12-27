@@ -87,8 +87,11 @@ def test_reject_needs_reason(system, ui):
     assert page.evaluate("!document.querySelector('#expense-reason').checkValidity()")
     page.select_option("#expense-reason", "OTHER")
     page.click("#expense-submit")
-    expect(page.locator("#expense-feedback")).to_contain_text("giải thích nếu chọn lý do khác")
+    assert page.evaluate("!document.querySelector('#expense-note').checkValidity()")
     assert expense.review(room["Minh"], "reject").status_code == 422
+    refused = expense.review(room["Minh"], "reject", reason="OTHER")
+    assert refused.status_code == 422
+    assert "giải thích nếu chọn lý do khác" in refused.text
     row = expense.row
     assert row["status"] == "PENDING" and row["review_deadline"] is not None
 

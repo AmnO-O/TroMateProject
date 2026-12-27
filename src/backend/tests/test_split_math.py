@@ -40,8 +40,18 @@ def test_ratios_must_be_positive_and_total_100_percent(ratios) -> None:
         compute_custom_ratio_shares(100, ratios, payer_member_id=A)
 
 
+@pytest.mark.parametrize(
+    ("payer", "expected"), [(A, [5_001, 5_000]), (B, [5_000, 5_001]), (C, [5_001, 5_000])]
+)
+def test_ratio_split_rounds_down_and_gives_the_remainder_to_one_person(payer, expected) -> None:
+    """SYS-DEF-01: the payer, or the first participant when the payer does not take part."""
+
+    shares = compute_custom_ratio_shares(10_001, {A: 5_000, B: 5_000}, payer_member_id=payer)
+    assert list(shares.values()) == expected
+
+
 def test_ratio_split_keeps_the_total_and_refuses_an_empty_share() -> None:
     shares = compute_custom_ratio_shares(100, {A: 3_333, B: 6_667}, payer_member_id=A)
-    assert shares == {A: 33, B: 67}
+    assert shares == {A: 34, B: 66}
     with pytest.raises(ValidationError):
         compute_custom_ratio_shares(1, {A: 1, B: 9_999}, payer_member_id=A)

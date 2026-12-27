@@ -643,6 +643,45 @@
         text-align: right;
       }
 
+      #payment-modal .modal-sheet {
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+      }
+
+      #payment-qr {
+        display: block;
+        width: min(260px, 100%);
+        margin: 0 auto 12px;
+        border-radius: 12px;
+        background: #ffffff;
+      }
+
+      #payment-actions {
+        display: grid;
+        gap: 8px;
+      }
+
+      #bank-form,
+      #bank-form label,
+      #payment-modal label {
+        display: grid;
+        gap: 4px;
+      }
+
+      #bank-form {
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      #payment-modal label,
+      #payment-proof-image {
+        margin-bottom: 12px;
+      }
+
+      #payment-details .detail-row span:first-child {
+        flex-shrink: 0;
+      }
+
       .card-caption {
         margin: 10px 0 0;
         font-size: 12.5px;
@@ -1043,9 +1082,21 @@
           </div>
           <div id="transfers"></div>
           <p class="card-caption">
-            Chuyển khoản bằng VietQR trong nhóm chat. TroMate chỉ xoá nợ khi người nhận xác nhận đã nhận tiền.
+            Bấm Thanh toán để lấy mã VietQR. TroMate chỉ xoá nợ khi người nhận xác nhận đã nhận tiền.
           </p>
         </section>
+
+        <details class="card" id="bank-card" hidden>
+          <summary>Tài khoản nhận tiền của tôi</summary>
+          <p id="bank-current" class="card-caption"></p>
+          <form id="bank-form">
+            <label>Ngân hàng <select id="bank-bin" class="select" required></select></label>
+            <label>Số tài khoản <input id="bank-number" class="input" inputmode="numeric" autocomplete="off" required></label>
+            <label>Tên chủ tài khoản <input id="bank-owner" class="input" maxlength="128" autocomplete="off" required></label>
+            <button class="btn-primary full-width">Lưu tài khoản nhận tiền</button>
+          </form>
+          <p id="bank-feedback" class="card-caption" role="status"></p>
+        </details>
       </div>
 
       <div id="tab-history" hidden>
@@ -1152,6 +1203,31 @@
       </div>
     </div>
 
+    <div id="payment-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="payment-title">
+        <div class="modal-head">
+          <div>
+            <h2 id="payment-title" style="margin: 0; font-size: 19px; line-height: 26px">Thanh toán</h2>
+            <p id="payment-status" class="subtitle" style="margin-top: 4px"></p>
+          </div>
+          <button id="payment-close" class="icon-btn" type="button">Quay lại</button>
+        </div>
+        <img id="payment-qr" alt="Mã VietQR chuyển khoản" hidden>
+        <div id="payment-details" class="detail-grid" hidden></div>
+        <img id="payment-proof-image" class="receipt-photo" alt="Ảnh xác nhận chuyển khoản" hidden>
+        <label id="payment-proof-label" hidden>
+          Ảnh xác nhận của ngân hàng (không bắt buộc)
+          <input id="payment-proof" type="file" accept="image/jpeg,image/png,image/webp">
+        </label>
+        <label id="payment-ref-label" hidden>
+          Mã giao dịch của ngân hàng
+          <input id="payment-ref" class="input" maxlength="128" autocomplete="off">
+        </label>
+        <p id="payment-feedback" class="notice-text" role="status" hidden></p>
+        <div id="payment-actions"></div>
+      </div>
+    </div>
+
     <main id="expense-screen" lang="vi" hidden>
       <h1 id="expense-heading">Khoản chi</h1>
       <p id="expense-summary"></p>
@@ -1233,6 +1309,14 @@
         CANCELLED: { label: "Đã huỷ", icon: "—", chipClass: "neutral" },
       };
 
+      const PAYMENT_STATUS = {
+        PENDING: "Chưa chuyển",
+        PAID: "Chờ người nhận xác nhận",
+        UNDER_REVIEW: "Đang đối soát",
+        RECEIVED: "Đã nhận tiền",
+        CANCELLED: "Đã hủy",
+      };
+
       const statusEl = document.getElementById("status");
       const contextPill = document.getElementById("context-pill");
       const loadingView = document.getElementById("loading-view");
@@ -1272,6 +1356,8 @@
         activeTab: "overview",
         session: null,
         balance: null,
+        plan: { transfers: [], pending_payments: [] },
+        payLinkOpened: false,
         botUsername: "",
         planType: "FREE",
         historyLimited: false,
@@ -1435,7 +1521,6 @@
         }
 
         // Summary stats: room spend plus the viewer's own side of the suggested transfers.
-        // The API returns no VietQR or review URL, so the cards show amounts only.
         const confirmed = expenses.filter((e) => e.status === "CONFIRMED");
         const pendingCount = expenses.filter((e) => e.status === "PENDING").length;
         const confirmedTotal = confirmed.reduce((sum, e) => sum + e.total_amount, 0);
@@ -1485,34 +1570,70 @@
           balancesEl.appendChild(li);
         });
 
-        // Suggested transfers (UC07); interactive VietQR settlement is wired in SCRUM-150.
-        transfersBlock.hidden = balancePayload.transfers.length === 0;
-        for (const t of balancePayload.transfers) {
+        renderTransfers(myMemberId);
+      }
+
+      // UC07: payments being processed first, then what is still to be transferred.
+      function renderTransfers(myMemberId) {
+        const { transfers, pending_payments: payments = [] } = state.plan;
+        transfersBlock.hidden = !transfers.length && !payments.length;
+        const addRow = (item, note, action) => {
           const row = document.createElement("div");
           row.className = "transfer-row";
-          const targetHex = String(t.to_member_id || "").replace(/-/g, "").toLowerCase();
+          const info = document.createElement("div");
+          const title = document.createElement("div");
+          title.className = "row-title";
+          title.textContent = `${item.from} → ${item.to}`;
+          const meta = document.createElement("div");
+          meta.className = "row-meta";
+          meta.textContent = note;
+          info.append(title, meta);
+
+          const right = document.createElement("div");
+          right.className = "row-right";
+          const amount = document.createElement("div");
+          amount.className = "amount-val";
+          amount.textContent = formatAmount(item.amount, false);
+          right.append(amount);
+          if (action) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "link-btn";
+            button.textContent = action.label;
+            button.onclick = action.run;
+            right.append(button);
+          }
+          row.append(info, right);
+          transfersEl.appendChild(row);
+          return row;
+        };
+
+        for (const p of payments) {
+          const mine = [p.payer_member_id, p.recipient_member_id].includes(myMemberId);
+          const toConfirm = p.recipient_member_id === myMemberId;
+          addRow(
+            { from: p.payer_name, to: p.recipient_name, amount: p.amount },
+            PAYMENT_STATUS[p.status],
+            mine && {
+              label: toConfirm ? "Xác nhận" : "Xem",
+              run: () => openPayment(() => api(`/payments/${p.id}`)),
+            }
+          );
+        }
+        for (const t of transfers) {
+          const mine = t.from_member_id === myMemberId;
+          const row = addRow(
+            { from: t.from_name, to: t.to_name, amount: t.amount },
+            mine ? "Bạn chuyển" : `${t.from_name} chuyển`,
+            mine && { label: "Thanh toán", run: () => payTransfer(t) }
+          );
+          const targetHex = t.to_member_id.replace(/-/g, "").toLowerCase();
           if (state.payTargetHex && targetHex === state.payTargetHex) {
             row.dataset.payTarget = "true";
             row.style.borderLeft = "3px solid var(--brand, #1f6f68)";
             row.style.paddingLeft = "10px";
           }
-          const info = document.createElement("div");
-          const title = document.createElement("div");
-          title.className = "row-title";
-          title.textContent = `${t.from_name} → ${t.to_name}`;
-          const meta = document.createElement("div");
-          meta.className = "row-meta";
-          meta.textContent = t.from_member_id === myMemberId ? "Bạn chuyển" : `${t.from_name} chuyển`;
-          info.append(title, meta);
-
-          const amount = document.createElement("div");
-          amount.className = "amount-val";
-          amount.textContent = formatAmount(t.amount, false);
-
-          row.append(info, amount);
-          transfersEl.appendChild(row);
         }
-
       }
 
       function renderCategories(expenses) {
@@ -1934,15 +2055,19 @@
             return;
           }
           state.balance = balance;
+          document.getElementById("bank-card").hidden = !balance.room;
           renderHeader(session, balance);
 
           let expenseList = [];
           if (balance.room) {
             setupInvoice();
             try {
-              expenseList = await fetchLedger();
+              [expenseList, state.plan] = await Promise.all([
+                fetchLedger(),
+                api("/settlement-plan").then(readJson),
+              ]);
             } catch (ledgerErr) {
-              showError(ledgerErr.message || "Không tải được lịch sử chi tiêu.", { error: String(ledgerErr) });
+              showError(ledgerErr.message || "Không tải được dữ liệu phòng.", { error: String(ledgerErr) });
               return;
             }
           }
@@ -1974,6 +2099,12 @@
             } else if (!transfersBlock.hidden && typeof transfersBlock.scrollIntoView === "function") {
               transfersBlock.scrollIntoView({ block: "nearest" });
             }
+            // The Pay button of a reminder opens the payment itself, once (UC10 to UC08).
+            const myId = balance.balances.find((b) => b.is_me)?.member_id;
+            const linked = state.plan.transfers.find((t) => t.from_member_id === myId
+              && t.to_member_id.replace(/-/g, "").toLowerCase() === state.payTargetHex);
+            if (linked && !state.payLinkOpened) payTransfer(linked);
+            state.payLinkOpened = true;
           }
         } catch (error) {
           showError("Lỗi kết nối khi tải dữ liệu phòng.", { error: String(error) });
@@ -2301,6 +2432,7 @@
         if (e.key !== "Escape") return;
         if (!modalEl.hidden) closeModal(modalEl);
         else if (!newExpModal.hidden) closeModal(newExpModal);
+        else if (!paymentModal.hidden) closePayment();
       });
       async function api(path, options = {}) {
         const headers = {"X-Telegram-Init-Data": initData};
@@ -2312,6 +2444,227 @@
         }
         return response;
       }
+
+      // UC08 + UC09: one sheet for both sides of a transfer. Its buttons follow the payment status.
+      const paymentModal = document.getElementById("payment-modal");
+      const paymentPart = (name) => document.getElementById("payment-" + name);
+      let paymentTicket = 0;
+
+      function closePayment() {
+        paymentTicket += 1;
+        closeModal(paymentModal);
+      }
+
+      function payTransfer(transfer) {
+        return openPayment(() => api("/payments", {
+          method: "POST",
+          body: JSON.stringify({ recipient_member_id: transfer.to_member_id, amount: transfer.amount }),
+        }));
+      }
+
+      function paymentNotice(text) {
+        paymentPart("feedback").textContent = text;
+        paymentPart("feedback").hidden = !text;
+      }
+
+      async function openPayment(request) {
+        const ticket = ++paymentTicket;
+        state.lastFocused = document.activeElement;
+        paymentPart("title").textContent = "Thanh toán";
+        paymentPart("status").textContent = "Đang tải...";
+        for (const name of ["qr", "details", "proof-image", "proof-label", "ref-label"]) paymentPart(name).hidden = true;
+        paymentPart("actions").replaceChildren();
+        paymentNotice("");
+        paymentModal.hidden = false;
+        try {
+          const { payment } = await readJson(await request());
+          if (ticket === paymentTicket) renderPayment(payment, ticket);
+        } catch (error) {
+          if (ticket !== paymentTicket) return;
+          paymentPart("status").textContent = "";
+          paymentNotice(error.message);
+        }
+      }
+
+      function renderPayment(payment, ticket) {
+        const myId = state.balance.balances.find((b) => b.is_me)?.member_id;
+        const isPayer = payment.payer_member_id === myId;
+        const isRecipient = payment.recipient_member_id === myId;
+        const toPay = isPayer && payment.status === "PENDING";
+        const inReview = payment.status === "UNDER_REVIEW";
+        paymentPart("title").textContent = `${payment.payer_name} → ${payment.recipient_name}`;
+        paymentPart("status").textContent = PAYMENT_STATUS[payment.status];
+
+        paymentPart("qr").hidden = !toPay;
+        if (toPay) {
+          paymentPart("qr").src = payment.vietqr_png_data_uri
+            || "data:image/svg+xml," + encodeURIComponent(payment.vietqr_svg);
+        }
+
+        // UC09-AF03: every value the member may have to type can be copied.
+        const rows = [["Số tiền", formatAmount(payment.amount, false), payment.amount]];
+        if (toPay) {
+          rows.unshift(["Ngân hàng", payment.bank_name],
+            ["Số tài khoản", payment.account_number, payment.account_number],
+            ["Chủ tài khoản", payment.account_name]);
+        }
+        rows.push(["Nội dung", payment.reference_code, toPay && payment.reference_code]);
+        if (payment.dispute_note) rows.push(["Ghi chú", payment.dispute_note]);
+        if (payment.transaction_ref) rows.push(["Mã giao dịch", payment.transaction_ref]);
+        paymentPart("details").replaceChildren(...rows.map(([label, value, copy]) => {
+          const row = document.createElement("div");
+          row.className = "detail-row";
+          const name = document.createElement("span");
+          name.textContent = label;
+          const text = document.createElement("span");
+          text.textContent = value;
+          if (toPay && copy) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "link-btn";
+            button.textContent = "Chép";
+            button.setAttribute("aria-label", "Chép " + label.toLowerCase());
+            button.onclick = async () => {
+              try {
+                await navigator.clipboard.writeText(String(copy));
+                button.textContent = "Đã chép";
+              } catch {
+                paymentNotice("Không chép được. Hãy nhấn giữ để chọn và chép.");
+              }
+            };
+            text.append(" ", button);
+          }
+          row.append(name, text);
+          return row;
+        }));
+        paymentPart("details").hidden = false;
+
+        paymentPart("proof-image").hidden = true;
+        if (payment.proof_attachment_id) showPaymentProof(payment.proof_attachment_id, ticket);
+        paymentPart("proof").value = "";
+        paymentPart("proof-label").hidden = !toPay;
+        paymentPart("ref").value = payment.transaction_ref || "";
+        paymentPart("ref-label").hidden = !(isPayer && inReview);
+
+        const actions = paymentPart("actions");
+        actions.replaceChildren();
+        const addButton = (label, run, primary = false) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = (primary ? "btn-primary" : "btn-secondary") + " full-width";
+          button.textContent = label;
+          button.onclick = run;
+          actions.append(button);
+        };
+        const addAction = (label, action, options, primary) => addButton(label, async () => {
+          paymentNotice("");
+          for (const button of actions.children) button.disabled = true;
+          try {
+            const result = await readJson(await api(`/payments/${payment.id}/${action}`,
+              { method: "POST", ...options?.() }));
+            if (ticket === paymentTicket) {
+              renderPayment(result.payment, ticket);
+              paymentNotice(result.notice || "");
+            }
+            await load();
+          } catch (error) {
+            if (ticket !== paymentTicket) return;
+            paymentNotice(error.message);
+            for (const button of actions.children) button.disabled = false;
+          }
+        }, primary);
+
+        if (toPay) {
+          addAction("Tôi đã chuyển", "paid", () => {
+            const [photo] = paymentPart("proof").files;
+            if (!photo) return {};
+            const body = new FormData();
+            body.append("proof", photo);
+            return { body };
+          }, true);
+          addButton("Chưa chắc đã chuyển được", () => paymentNotice(
+            "Hãy kiểm tra lịch sử giao dịch của ngân hàng trước khi báo. Khoản nợ vẫn được giữ nguyên."));
+          addAction("Thông tin tài khoản sai", "wrong-bank");
+        }
+        if (isRecipient && (payment.status === "PAID" || inReview)) {
+          addAction("Tôi đã nhận được tiền", "confirm", null, true);
+        }
+        if (isRecipient && payment.status === "PAID") addAction("Chưa nhận được", "not-received");
+        if (isPayer && inReview) {
+          addAction("Gửi mã giao dịch", "tx-ref",
+            () => ({ body: JSON.stringify({ transaction_ref: paymentPart("ref").value }) }), true);
+        }
+        if ((isPayer && payment.status === "PAID") || ((isPayer || isRecipient) && inReview)) {
+          addAction("Hủy báo đã chuyển", "cancel");
+        }
+      }
+
+      async function showPaymentProof(attachmentId, ticket) {
+        try {
+          const blob = await (await api("/images/" + attachmentId)).blob();
+          if (ticket !== paymentTicket) return;
+          const image = paymentPart("proof-image");
+          URL.revokeObjectURL(image.src);
+          image.src = URL.createObjectURL(blob);
+          image.hidden = false;
+        } catch (error) {
+          if (ticket === paymentTicket) paymentNotice(error.message);
+        }
+      }
+
+      paymentPart("close").addEventListener("click", closePayment);
+      paymentModal.addEventListener("click", (e) => {
+        if (e.target === paymentModal) closePayment();
+      });
+
+      // UC09 needs the recipient's account, so each member can register where to be paid.
+      const bankCard = document.getElementById("bank-card");
+      const bankFeedback = document.getElementById("bank-feedback");
+      async function loadBankAccounts() {
+        const { bank_accounts: accounts } = await readJson(await api("/bank-accounts"));
+        const current = accounts.find((account) => account.is_default);
+        document.getElementById("bank-current").textContent = current
+          ? `Đang dùng: ${current.bank_name} · ${current.account_number} · ${current.account_name}`
+          : "Bạn chưa có tài khoản nhận tiền, nên bạn cùng phòng chưa thể trả nợ cho bạn bằng VietQR.";
+      }
+      bankCard.addEventListener("toggle", async () => {
+        if (!bankCard.open) return;
+        const select = document.getElementById("bank-bin");
+        try {
+          if (!select.options.length) {
+            const { banks } = await readJson(await api("/banks"));
+            select.replaceChildren(new Option("Chọn ngân hàng", ""),
+              ...banks.map((bank) => new Option(`${bank.short_name} (${bank.code})`, bank.bin)));
+          }
+          await loadBankAccounts();
+        } catch (error) {
+          bankFeedback.textContent = error.message;
+        }
+      });
+      document.getElementById("bank-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const submit = form.querySelector("button");
+        submit.disabled = true;
+        bankFeedback.textContent = "";
+        try {
+          await api("/bank-accounts", {
+            method: "POST",
+            body: JSON.stringify({
+              bank_bin: document.getElementById("bank-bin").value,
+              account_number: document.getElementById("bank-number").value,
+              account_name: document.getElementById("bank-owner").value,
+            }),
+          });
+          form.reset();
+          await loadBankAccounts();
+          bankFeedback.textContent = "Đã lưu tài khoản nhận tiền.";
+        } catch (error) {
+          bankFeedback.textContent = error.message;
+        } finally {
+          submit.disabled = false;
+        }
+      });
 
       // UC03a: the member checks the reading beside the photo before it becomes an expense.
       async function openDraft(id) {

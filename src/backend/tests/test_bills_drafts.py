@@ -656,8 +656,9 @@ async def test_create_expense_br01_br02_br05_and_draft_lifecycle(tmp_path) -> No
 
 
 @pytest.mark.asyncio
-async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_path) -> None:
+async def test_uc04_utility_meter_and_landlord_invoice(tmp_path) -> None:
     store, room, members, cats = _seed_room(review_timeout_minutes=1440)
+    rep_id = 123456789
     ocr = AsyncMock()
     service = BillAndDraftService(
         uow_factory=lambda: FakeUnitOfWork(store),
@@ -665,7 +666,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         image_store=LocalImageStore(tmp_path),
     )
 
-    # Regular member Lan (222, NOT Room Rep) can scan meter even before settings exist (AF02/AF03)
+    # The Room Rep can scan a meter even before settings exist (AF02/AF03)
     ocr.extract.return_value = ImageOCRResult(
         status="OK",
         document_type="ELECTRICITY_METER",
@@ -673,16 +674,16 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         meter_reading=1250,
     )
     first_scan = await service.scan_utility_meter(
-        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter1", "image/jpeg"
+        -1001, rep_id, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter1", "image/jpeg"
     )
     assert first_scan.curr_reading == 1250
     assert first_scan.missing_prev_reading is True
     assert first_scan.missing_unit_price is True
     assert first_scan.calculated_total is None
 
-    # Regular member updates utility setting (prev=1200, unit_price=3500)
+    # The Room Rep updates the utility setting (prev=1200, unit_price=3500)
     setting = await service.upsert_utility_setting(
-        -1001, 222, UtilityType.ELECTRICITY, unit_price=3500, last_reading=1200
+        -1001, rep_id, UtilityType.ELECTRICITY, unit_price=3500, last_reading=1200
     )
     assert setting.unit_price == 3500 and setting.last_reading == 1200
 
@@ -694,7 +695,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         meter_reading=1100,
     )
     bad_reading = await service.scan_utility_meter(
-        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter2", "image/jpeg"
+        -1001, rep_id, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter2", "image/jpeg"
     )
     assert bad_reading.invalid_reading is True
     assert bad_reading.consumption is None
@@ -707,14 +708,14 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         meter_reading=1250,
     )
     ok_scan = await service.scan_utility_meter(
-        -1001, 222, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter3", "image/jpeg"
+        -1001, rep_id, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter3", "image/jpeg"
     )
     assert ok_scan.consumption == 50 and ok_scan.calculated_total == 175_000
 
     # Commit meter expense -> PENDING with review_deadline=None (BR02)
     committed = await service.commit_bill_expenses(
         -1001,
-        222,
+        rep_id,
         "2026-12",
         [
             BillExpenseItemInput(
@@ -737,7 +738,7 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
     scans_before = room.scans_remaining
     with pytest.raises(DuplicateUtilityBillError) as exc_dup:
         await service.scan_utility_meter(
-            -1001, 333, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0dup", "image/jpeg"
+            -1001, rep_id, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0dup", "image/jpeg"
         )
     assert exc_dup.value.existing_expense_id == committed[0].expense_id
     assert room.scans_remaining == scans_before
@@ -771,14 +772,14 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
         ],
     )
     inv = await service.scan_landlord_invoice(
-        -1001, 333, "2026-12", b"\x89PNG\r\n\x1a\ninv", "image/png"
+        -1001, rep_id, "2026-12", b"\x89PNG\r\n\x1a\ninv", "image/png"
     )
     assert inv.combined_rent_category_id == cats["Rent"].id
     assert len(inv.items) == 2
 
     inv_committed = await service.commit_bill_expenses(
         -1001,
-        333,
+        rep_id,
         "2026-12",
         [
             BillExpenseItemInput(
@@ -798,6 +799,39 @@ async def test_uc04_utility_meter_and_landlord_invoice_open_to_all_members(tmp_p
     assert all(
         e.review_deadline is None and e.status == ExpenseStatus.PENDING for e in inv_committed
     )
+
+
+@pytest.mark.asyncio
+async def test_uc04_is_refused_to_a_member_who_is_not_the_room_rep(tmp_path) -> None:
+    """SYS-DEF-02: Lan (222) cannot scan, record bills or change tariffs; nothing is written."""
+
+    store, room, _, _ = _seed_room()
+    ocr = AsyncMock()
+    service = BillAndDraftService(
+        uow_factory=lambda: FakeUnitOfWork(store),
+        ocr_adapter=ocr,
+        image_store=LocalImageStore(tmp_path),
+    )
+    scans_before = room.scans_remaining
+    photo = (b"\xff\xd8\xff\xe0meter", "image/jpeg")
+    bill = BillExpenseItemInput(
+        description="Tiền điện", utility_type=UtilityType.ELECTRICITY, amount=100_000
+    )
+    calls = (
+        lambda: service.scan_utility_meter(-1001, 222, UtilityType.ELECTRICITY, "2026-12", *photo),
+        lambda: service.scan_landlord_invoice(-1001, 222, "2026-12", *photo),
+        lambda: service.upsert_utility_setting(
+            -1001, 222, UtilityType.ELECTRICITY, unit_price=1, last_reading=1
+        ),
+        lambda: service.commit_bill_expenses(-1001, 222, "2026-12", [bill]),
+    )
+    for call in calls:
+        with pytest.raises(PermissionDeniedError):
+            await call()
+    ocr.extract.assert_not_awaited()
+    assert room.scans_remaining == scans_before
+    assert store.expenses == {}
+    assert await service.get_utility_settings(-1001, 222) == []
 
 
 @pytest.mark.asyncio

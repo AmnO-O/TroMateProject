@@ -113,18 +113,18 @@ async def test_db_uc04_meter_duplicate_and_uc11_ledger_cap(uow_factory, tmp_path
         now_fn=lambda: now,
     )
 
-    # Regular member (telegram_user_id=2) configures & scans meter
+    # The Room Rep (telegram_user_id=1) configures & scans meter
     await service.upsert_utility_setting(
-        CHAT_ID, 2, UtilityType.ELECTRICITY, unit_price=3500, last_reading=200
+        CHAT_ID, 1, UtilityType.ELECTRICITY, unit_price=3500, last_reading=200
     )
     scan = await service.scan_utility_meter(
-        CHAT_ID, 2, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter", "image/jpeg"
+        CHAT_ID, 1, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter", "image/jpeg"
     )
     assert scan.calculated_total == 175_000
 
     created = await service.commit_bill_expenses(
         CHAT_ID,
-        2,
+        1,
         "2026-12",
         [
             BillExpenseItemInput(
@@ -139,7 +139,7 @@ async def test_db_uc04_meter_duplicate_and_uc11_ledger_cap(uow_factory, tmp_path
 
     with pytest.raises(DuplicateUtilityBillError):
         await service.scan_utility_meter(
-            CHAT_ID, 3, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter2", "image/jpeg"
+            CHAT_ID, 1, UtilityType.ELECTRICITY, "2026-12", b"\xff\xd8\xff\xe0meter2", "image/jpeg"
         )
 
     async with uow_factory() as uow:

@@ -199,10 +199,11 @@ async def test_row_lock_is_taken_only_on_request(repository, method, key, table)
     session = FakeSession([row], [])
     lookup = getattr(repository(session), method)
     assert await lookup(key, for_update=True) is row
-    assert f"FROM {table}" in session.sql and "FOR UPDATE" in session.sql
+    lock = "FOR NO KEY UPDATE" if table == "rooms" else "FOR UPDATE"
+    assert f"FROM {table}" in session.sql and lock in session.sql
     assert str(key) in session.sql
     assert await lookup(key) is None
-    assert "FOR UPDATE" not in session.sql
+    assert lock not in session.sql
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,8 @@
 
 ``python -m tests.unit`` runs each agent on its own and reports its results. ``normal``,
 ``boundary`` and ``error`` name one representative test of each kind; the agents have many more.
-``tests/test_unit_agents.py`` fails when a test file or an app module belongs to no agent.
+``tests/test_unit_agents.py`` fails when a test file or an app module belongs to no agent;
+only ``BROWSER_TESTS`` are left out.
 """
 
 from __future__ import annotations
@@ -11,6 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+# Needs Chromium, so plain pytest runs it and the unit agents do not.
+BROWSER_TESTS = ("test_uc05_browser.py",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,7 +203,12 @@ AGENTS = (
         "Utility",
         "Settings, durations, logging and domain errors",
         ("core/config.py", "core/logging.py", "services/errors.py"),
-        ("test_duration_settings.py", "test_logging.py", "test_unit_agents.py"),
+        (
+            "test_db_test_safety.py",
+            "test_duration_settings.py",
+            "test_logging.py",
+            "test_unit_agents.py",
+        ),
         normal="test_values_from_environment_variables",
         boundary="test_validate_review_window_production_limits",
         error="test_production_refuses_non_production_duration",
