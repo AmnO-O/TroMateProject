@@ -97,6 +97,7 @@ class ExpenseDraft:
     manual_reason: ManualReason | None
     extraction_source: str
     invoice_details: dict | None = None
+    auto_confirm_opted_out: bool = False
 
     def with_auto_confirm_disabled(self) -> ExpenseDraft:
         """Return a copy with auto-confirm disabled while preserving non-creator reasons."""
@@ -104,6 +105,7 @@ class ExpenseDraft:
         return replace(
             self,
             auto_confirm_enabled=False,
+            auto_confirm_opted_out=True,
             manual_reason=(
                 "CREATOR_DISABLED" if self.manual_reason is None else self.manual_reason
             ),
@@ -118,7 +120,7 @@ class ExpenseDraft:
             eligible, enabled, manual_reason = False, False, "MANUAL_CATEGORY"
         elif self.room_window_minutes is None:
             eligible, enabled, manual_reason = False, False, "NO_ROOM_WINDOW"
-        elif self.manual_reason == "CREATOR_DISABLED":
+        elif self.auto_confirm_opted_out or self.manual_reason == "CREATOR_DISABLED":
             eligible, enabled, manual_reason = True, False, "CREATOR_DISABLED"
         else:
             eligible, enabled, manual_reason = True, True, None

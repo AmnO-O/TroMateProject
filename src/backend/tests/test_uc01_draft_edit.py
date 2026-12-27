@@ -226,6 +226,26 @@ async def test_draft_edit_category_picker_recalculates_br02_state(settings: Sett
         assert other_draft.auto_confirm_enabled is False
         assert other_draft.manual_reason == "CREATOR_DISABLED"
 
+        # Round-trip through manual-only category (Rent) keeps creator opt-out
+        await engine.dp.feed_update(
+            engine.bot,
+            Update.model_validate(
+                _callback_update(rent_cb, update_id=205), context={"bot": engine.bot}
+            ),
+        )
+        assert engine._drafts[draft_id].manual_reason == "MANUAL_CATEGORY"
+        await engine.dp.feed_update(
+            engine.bot,
+            Update.model_validate(
+                _callback_update(food_cb, update_id=206), context={"bot": engine.bot}
+            ),
+        )
+        roundtrip_draft = engine._drafts[draft_id]
+        assert roundtrip_draft.category_name == "Food & Drinks"
+        assert roundtrip_draft.auto_confirm_eligible is True
+        assert roundtrip_draft.auto_confirm_enabled is False
+        assert roundtrip_draft.manual_reason == "CREATOR_DISABLED"
+
     await engine.bot.session.close()
 
 

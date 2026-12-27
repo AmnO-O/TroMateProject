@@ -257,6 +257,13 @@ async def test_e2e_draft_edit_rejects_other_payer_and_preserves_original_draft(
                 context={"bot": engine.bot},
             ),
         )
+        await engine.dp.feed_update(
+            engine.bot,
+            Update.model_validate(
+                _callback_update(f"draft:text:{draft_id}"),
+                context={"bot": engine.bot},
+            ),
+        )
         prompt_text = answers[-1]
         assert prompt_text.startswith(f"UC01 {draft_id}")
 
