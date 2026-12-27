@@ -7,11 +7,11 @@ from collections import Counter
 
 import pytest
 
-from tests.unit.agents import AGENTS, BACKEND_DIR
+from tests.unit.agents import AGENTS, BACKEND_DIR, BROWSER_TESTS
 
 
 def test_every_test_file_has_one_agent() -> None:
-    owned = Counter(name for agent in AGENTS for name in agent.tests)
+    owned = Counter(name for agent in AGENTS for name in agent.tests) + Counter(BROWSER_TESTS)
     assert owned == Counter(path.name for path in (BACKEND_DIR / "tests").glob("test_*.py"))
 
 
