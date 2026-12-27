@@ -6,7 +6,7 @@ import json
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.adapters.image_store import MAX_IMAGE_BYTES
@@ -375,6 +375,7 @@ async def get_payment(
 async def mark_payment_paid(
     payment_id: UUID,
     request: Request,
+    background: BackgroundTasks,
     init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ) -> dict[str, Any]:
     _, user_id, chat_id = await _room_context(init_data, request)
@@ -389,6 +390,7 @@ async def mark_payment_paid(
         )
     except ServiceError as exc:
         raise miniapp_deps.service_http_error(exc) from exc
+    background.add_task(_settlement_service(request).notify_status, chat_id, payment)
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -396,6 +398,7 @@ async def mark_payment_paid(
 async def confirm_payment_received(
     payment_id: UUID,
     request: Request,
+    background: BackgroundTasks,
     init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ) -> dict[str, Any]:
     _, user_id, chat_id = await _room_context(init_data, request)
@@ -403,6 +406,7 @@ async def confirm_payment_received(
         payment = await _settlement_service(request).confirm_received(payment_id, chat_id, user_id)
     except ServiceError as exc:
         raise miniapp_deps.service_http_error(exc) from exc
+    background.add_task(_settlement_service(request).notify_status, chat_id, payment)
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -410,6 +414,7 @@ async def confirm_payment_received(
 async def mark_payment_not_received(
     payment_id: UUID,
     request: Request,
+    background: BackgroundTasks,
     payload: OptionalNoteRequest | None = None,
     init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ) -> dict[str, Any]:
@@ -423,6 +428,7 @@ async def mark_payment_not_received(
         )
     except ServiceError as exc:
         raise miniapp_deps.service_http_error(exc) from exc
+    background.add_task(_settlement_service(request).notify_status, chat_id, payment)
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -431,6 +437,7 @@ async def submit_payment_tx_ref(
     payment_id: UUID,
     payload: SubmitTxRefRequest,
     request: Request,
+    background: BackgroundTasks,
     init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ) -> dict[str, Any]:
     _, user_id, chat_id = await _room_context(init_data, request)
@@ -440,6 +447,7 @@ async def submit_payment_tx_ref(
         )
     except ServiceError as exc:
         raise miniapp_deps.service_http_error(exc) from exc
+    background.add_task(_settlement_service(request).notify_status, chat_id, payment)
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 
@@ -447,6 +455,7 @@ async def submit_payment_tx_ref(
 async def cancel_payment(
     payment_id: UUID,
     request: Request,
+    background: BackgroundTasks,
     payload: OptionalNoteRequest | None = None,
     init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ) -> dict[str, Any]:
@@ -460,6 +469,7 @@ async def cancel_payment(
         )
     except ServiceError as exc:
         raise miniapp_deps.service_http_error(exc) from exc
+    background.add_task(_settlement_service(request).notify_status, chat_id, payment)
     return {"ok": True, "payment": _serialize_payment(payment)}
 
 

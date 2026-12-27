@@ -99,9 +99,13 @@ def create_app(
         meter_model=settings.gemini_meter_model,
     )
     vietqr_adapter = VietQRAdapter()
+    notifier = TelegramSchedulerNotifier(
+        bot_provider=lambda: getattr(app.state, "bot_engine", None)
+    )
     settlement_service = SettlementService(
         qr_generator=vietqr_adapter,
         image_store=image_store,
+        notifier=notifier,
     )
     room_settings_service = RoomSettingsService(durations=settings)
     bill_and_draft_service = BillAndDraftService(
@@ -114,9 +118,7 @@ def create_app(
     )
     scheduler_service = SchedulerService(
         durations=settings,
-        notifier=TelegramSchedulerNotifier(
-            bot_provider=lambda: getattr(app.state, "bot_engine", None)
-        ),
+        notifier=notifier,
     )
 
     app.state.image_store = image_store

@@ -203,17 +203,20 @@ async def test_retry_after_confirmation_does_not_post_ledger_twice(uow_factory, 
     expense = await make_expense(uow_factory, room, deadline=datetime.now(UTC) - timedelta(days=1))
     service = ExpenseService(uow_factory=uow_factory)
     await service.resolve_room(CHAT_ID)
-    send = AsyncMock(side_effect=[TimeoutError(), None])
+    # The card update times out; the auto-confirmation notice behind it is still sent.
+    send = AsyncMock(side_effect=[TimeoutError(), None, None])
+    assert await service.deliver_next(send)
     assert await service.deliver_next(send)
     assert not await service.deliver_next(send)
     async with session_factory.begin() as session:
         job = (await session.scalars(select(ExpenseDelivery))).one()
-        assert job.attempts == 1
+        assert (job.kind, job.attempts) == ("card", 1)
         job.available_at = datetime.now(UTC) - timedelta(seconds=1)
     restarted = ExpenseService(uow_factory=uow_factory)
     assert await restarted.deliver_next(send)
     assert not await restarted.deliver_next(send)
-    assert send.await_count == 2
+    kinds = [call.args[0].kind for call in send.await_args_list]
+    assert kinds == ["card", "auto_confirmed", "card"]
     async with uow_factory() as uow:
         assert len(await uow.ledger.list_by_expense(expense.id)) == 3
 

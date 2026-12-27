@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from html import escape
 from typing import Any, Literal
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bots.common import format_vnd, miniapp_direct_link
-from app.db.enums import WindowVoteStatus
+from app.db.enums import PaymentStatus, WindowVoteStatus
 from app.db.models import (
     Expense,
     Payment,
@@ -23,6 +23,7 @@ from app.db.models import (
     WindowVote,
 )
 from app.services.balance_service import SuggestedTransfer
+from app.services.settlement_service import PaymentDetail
 
 logger = logging.getLogger(__name__)
 
@@ -104,12 +105,90 @@ def _member_tg_id(member: RoomMember | None) -> int | None:
     return getattr(user, "telegram_user_id", None) if user is not None else None
 
 
-def _mention_html(member: RoomMember | None, fallback: str = "Thành viên") -> str:
-    name = escape(_member_name(member, fallback))
-    tg_id = _member_tg_id(member)
+def _mention(name: str, tg_id: int | None) -> str:
     if tg_id is None:
-        return name
-    return f'<a href="tg://user?id={tg_id}">{name}</a>'
+        return escape(name)
+    return f'<a href="tg://user?id={tg_id}">{escape(name)}</a>'
+
+
+def _mention_html(member: RoomMember | None, fallback: str = "Thành viên") -> str:
+    return _mention(_member_name(member, fallback), _member_tg_id(member))
+
+
+def render_auto_confirmed_html(description: str, total_amount: int, payer_name: str) -> str:
+    """Group notice that an expense was auto-confirmed (UC06 step 5)."""
+
+    return (
+        f"✅ <b>Khoản chi đã tự động xác nhận</b>\n"
+        f"• Nội dung: <b>{escape(description)}</b>\n"
+        f"• Số tiền: <b>{format_vnd(total_amount)}</b> (người trả: {escape(payer_name)})\n"
+        f"Đã ghi nhận vào sổ công nợ của phòng."
+    )
+
+
+def expense_link_keyboard(
+    username: str, expense: Expense, chat_id: int, label: str = "📱 Xem trong Mini App"
+) -> InlineKeyboardMarkup:
+    url = (
+        f"https://t.me/{username or 'your_bot'}?startapp="
+        f"expense_{expense.id.hex}_{chat_id}_{expense.version}"
+    )
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, url=url)]])
+
+
+def _render_payment_status(
+    payment: PaymentDetail, room_name: str
+) -> tuple[str, str, list[tuple[str, int]]] | None:
+    """Text, button label and recipients for a payment's current status (UC08)."""
+
+    payer = (payment.payer_name, payment.payer_telegram_user_id)
+    recipient = (payment.recipient_name, payment.recipient_telegram_user_id)
+    payer_name, recipient_name = escape(payer[0]), escape(recipient[0])
+    room = escape(room_name)
+    details = (
+        f"• Số tiền: <b>{format_vnd(payment.amount)}</b>\n"
+        f"• Nội dung chuyển khoản: <code>{escape(payment.reference_code)}</code>\n"
+    )
+    if payment.status == PaymentStatus.PAID:
+        text = (
+            f"💸 <b>{payer_name} báo đã chuyển tiền cho {recipient_name} ({room})</b>\n"
+            f"{details}"
+            "Vui lòng kiểm tra tài khoản rồi xác nhận trong Mini App."
+        )
+        return text, "✅ Xác nhận trong Mini App", [recipient]
+    if payment.status == PaymentStatus.RECEIVED:
+        text = (
+            f"✅ <b>{recipient_name} đã nhận tiền từ {payer_name} ({room})</b>\n"
+            f"{details}"
+            "Số dư của hai người đã được cập nhật."
+        )
+        return text, "📱 Xem số dư phòng", [payer, recipient]
+    if payment.status == PaymentStatus.UNDER_REVIEW and payment.transaction_ref:
+        text = (
+            f"🔎 <b>{payer_name} đã gửi mã giao dịch cho {recipient_name} ({room})</b>\n"
+            f"{details}"
+            f"• Mã giao dịch: <code>{escape(payment.transaction_ref)}</code>\n"
+            "Vui lòng đối chiếu với ngân hàng rồi xác nhận trong Mini App."
+        )
+        return text, "✅ Xác nhận trong Mini App", [recipient]
+    if payment.status == PaymentStatus.UNDER_REVIEW:
+        note = f"• Ghi chú: {escape(payment.dispute_note)}\n" if payment.dispute_note else ""
+        text = (
+            f"⚠️ <b>{recipient_name} chưa nhận được tiền từ {payer_name} ({room})</b>\n"
+            f"{details}{note}"
+            "Vui lòng kiểm tra với ngân hàng và gửi mã giao dịch trong Mini App."
+        )
+        return text, "📱 Gửi mã giao dịch", [payer]
+    if payment.status == PaymentStatus.CANCELLED and payment.paid_at is not None:
+        by_payer = payment.cancelled_by_member_id == payment.payer_member_id
+        text = (
+            f"🚫 <b>{payer_name if by_payer else recipient_name} đã hủy báo chuyển tiền "
+            f"({room})</b>\n"
+            f"{details}"
+            "Khoản nợ vẫn giữ nguyên."
+        )
+        return text, "📱 Xem số dư phòng", [recipient if by_payer else payer]
+    return None
 
 
 class TelegramSchedulerNotifier:
@@ -155,14 +234,7 @@ class TelegramSchedulerNotifier:
     def _expense_keyboard(
         self, expense: Expense, chat_id: int, label: str = "📱 Xem trong Mini App"
     ) -> InlineKeyboardMarkup:
-        username = self._resolve_username()
-        url = (
-            f"https://t.me/{username or 'your_bot'}?startapp="
-            f"expense_{expense.id.hex}_{chat_id}_{expense.version}"
-        )
-        return InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text=label, url=url)]]
-        )
+        return expense_link_keyboard(self._resolve_username(), expense, chat_id, label)
 
     async def _send_group(
         self,
@@ -188,31 +260,67 @@ class TelegramSchedulerNotifier:
         text: str,
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> None:
+        await self._send_people(
+            [(_member_name(member), _member_tg_id(member))], chat_id, text, reply_markup
+        )
+
+    async def _send_people(
+        self,
+        people: Sequence[tuple[str, int | None]],
+        chat_id: int,
+        text: str,
+        reply_markup: InlineKeyboardMarkup | None = None,
+        photo: BufferedInputFile | None = None,
+    ) -> None:
+        """Message each person privately. One group message mentions those it cannot reach."""
+
         bot = self._resolve_bot()
         if bot is None:
             logger.debug("TelegramSchedulerNotifier: bot unavailable, skipping DM notification")
             return
-        tg_id = _member_tg_id(member)
-        if tg_id is not None:
-            try:
-                await bot.send_message(tg_id, text, reply_markup=reply_markup)
-                return
-            except (TelegramForbiddenError, TelegramBadRequest) as exc:
-                logger.info(
-                    "DM to user %s failed (%s); falling back to group %s",
-                    tg_id,
-                    exc,
-                    chat_id,
-                )
-            except Exception:
-                logger.exception(
-                    "Unexpected error sending DM to user %s; falling back to group %s",
-                    tg_id,
-                    chat_id,
-                )
+        unreached = [
+            _mention(name, tg_id)
+            for name, tg_id in people
+            if tg_id is None
+            or not await self._send_private(bot, tg_id, chat_id, text, reply_markup, photo)
+        ]
+        if unreached:
+            await self._send_group(
+                chat_id, f"{', '.join(unreached)} · {text}", reply_markup=reply_markup
+            )
 
-        mention = _mention_html(member)
-        await self._send_group(chat_id, f"{mention} · {text}", reply_markup=reply_markup)
+    @staticmethod
+    async def _send_private(
+        bot: Any,
+        tg_id: int,
+        chat_id: int,
+        text: str,
+        reply_markup: InlineKeyboardMarkup | None,
+        photo: BufferedInputFile | None,
+    ) -> bool:
+        if photo is not None:
+            try:
+                await bot.send_photo(tg_id, photo, caption=text, reply_markup=reply_markup)
+                return True
+            except Exception as exc:
+                logger.info("Photo to user %s failed (%s); sending text only", tg_id, exc)
+        try:
+            await bot.send_message(tg_id, text, reply_markup=reply_markup)
+            return True
+        except (TelegramForbiddenError, TelegramBadRequest) as exc:
+            logger.info(
+                "DM to user %s failed (%s); falling back to group %s",
+                tg_id,
+                exc,
+                chat_id,
+            )
+        except Exception:
+            logger.exception(
+                "Unexpected error sending DM to user %s; falling back to group %s",
+                tg_id,
+                chat_id,
+            )
+        return False
 
     # --- SchedulerNotifier protocol methods ---------------------------------
 
@@ -224,12 +332,8 @@ class TelegramSchedulerNotifier:
         members_by_id: dict[uuid.UUID, RoomMember],
     ) -> None:
         payer = members_by_id.get(expense.payer_member_id)
-        payer_name = escape(_member_name(payer))
-        text = (
-            f"✅ <b>Khoản chi đã tự động xác nhận</b>\n"
-            f"• Nội dung: <b>{escape(expense.description)}</b>\n"
-            f"• Số tiền: <b>{format_vnd(expense.total_amount)}</b> (người trả: {payer_name})\n"
-            f"Đã ghi nhận vào sổ công nợ của phòng."
+        text = render_auto_confirmed_html(
+            expense.description, expense.total_amount, _member_name(payer)
         )
         await self._send_group(
             room.telegram_chat_id,
@@ -361,6 +465,28 @@ class TelegramSchedulerNotifier:
             reply_markup=self._miniapp_keyboard(
                 room.telegram_chat_id, label="✅ Xác nhận trong Mini App"
             ),
+        )
+
+    async def notify_payment_status(
+        self,
+        *,
+        chat_id: int,
+        room_name: str,
+        payment: PaymentDetail,
+        proof: bytes | None = None,
+    ) -> None:
+        """Tell the other party about a payment's new status; ``proof`` is only sent privately."""
+
+        rendered = _render_payment_status(payment, room_name)
+        if rendered is None:
+            return
+        text, label, people = rendered
+        await self._send_people(
+            people,
+            chat_id,
+            text,
+            self._miniapp_keyboard(chat_id, label=label),
+            BufferedInputFile(proof, filename="chuyen-khoan") if proof else None,
         )
 
     async def notify_vote_reminder(
