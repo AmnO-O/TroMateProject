@@ -199,6 +199,9 @@ minutes:
 | `DISPUTE_REMINDER_INTERVAL_MINUTES` | BR04, UC05-AF02 | 4320 (3 days) | 10 |
 | `DEADLINE_REMINDER_BEFORE_MINUTES` | BR03, UC06-AF05 | 1440 (24 h) | 5 |
 | `DEADLINE_REMINDER_MIN_WINDOW_MINUTES` | BR03, UC06-AF05 | 1440 (1 day) | 5 |
+| `DEBT_REMINDER_FIRST_MINUTES` | UC10 | 1440 (24 h) | unset |
+| `DEBT_REMINDER_SECOND_MINUTES` | UC10 | 2880 (48 h) | unset |
+| `PAYMENT_CONFIRM_REMINDER_MINUTES` | UC08-AF04 | 1440 (24 h) | unset |
 
 The active values are logged at startup. With `APP_ENV=production`, settings fail to load
 (and the app does not start) if any duration differs from its production value. Each
@@ -349,11 +352,48 @@ uv run --extra all pytest
 uv run ruff check .
 ```
 
+Install Chromium once before running the Mini App browser regression tests:
+
+```bash
+uv run playwright install chromium
+uv run pytest tests/test_uc05_browser.py
+```
+
+These tests run the shipped HTML in Chromium with mocked Telegram and API responses.
+PostgreSQL tests separately verify service permissions and persistence.
+
 `aiogram` is an optional extra required for the UC01 bot tests (`tests/test_uc01_new_command.py`);
 running `uv run pytest` without `--extra all` (or `--extra aiogram`) skips them.
-The tests use a fake bot engine, so they do not need a real Telegram token or
-network access. Database integration tests (`tests/db/`) are skipped unless
-`TEST_DATABASE_URL` is set; see [Database tests](#database-tests).
+Unit tests do not need a real Telegram token, `.env` or network access:
+`tests/conftest.py` ignores `.env` and rejects network connections in unit tests.
+Database integration tests (`tests/db/`) read `TEST_DATABASE_URL` from the process
+environment or `src/backend/.env`, with process environment taking precedence.
+They skip unless `--run-db-tests` explicitly permits resetting the disposable database;
+see [Database tests](#database-tests).
+
+### Unit tests with coverage
+
+Each main component has a named unit-testing agent (SCRUM-155). One command runs them all and
+measures statement, method and branch coverage:
+
+```bash
+uv run --all-extras --group system python -m tests.unit
+```
+
+It needs no PostgreSQL, Telegram, Gemini or browser. The command fails if a test fails or statement
+coverage is below 80%.
+
+| Output in `unit-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, coverage, agent-to-component mapping, result of every test |
+| `pytest.txt` | Test log |
+| `coverage.txt`, `coverage.xml`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/unit-tests/`.
+- `--agent NAME` runs one agent, for example `--agent settlement`; `--output DIR` writes somewhere
+  else. Such a partial run reports its own, lower coverage.
+- `tests/unit/agents.py` maps each agent to its modules and test files.
+  `tests/test_unit_agents.py` fails if a new module or test file has no agent.
 
 ### System tests
 
@@ -462,6 +502,25 @@ alembic/                    # migrations (alembic/versions/*.py)
 - **Persistence (`ExpenseService`):** Resolves `Room` + sender membership in RAM (via eager-loaded `room.members`) and writes the `PENDING` expense + `ExpenseSplit` rows in **one `UnitOfWork`**. `Rent` and `Utilities` expenses set `review_deadline = None` for manual unanimous approval (BR02).
 - **Startup DB Warmup:** `main.py` runs `warmup_engine()` (`SELECT 1`) on startup outside `test` env to avoid first-request Neon TLS cold-pool latency.
 
+### UC10 debt reminders (SCRUM-151)
+
+`SchedulerService` sweeps every `SCHEDULER_POLL_INTERVAL_SECONDS` (default 15) while the app runs.
+
+- **Timing:** `room_members.debt_since` records when a member's balance became negative. The member
+  is reminded once after 24 h and once after 48 h of continuous debt, then not again until the debt
+  is cleared and a new one starts. The timer belongs to the member, not to one transfer, because the
+  settlement plan is recalculated from the balances. If the app was down past 48 h, one reminder is
+  sent instead of two in a row.
+- **Skipped:** settled debts, payments reported as paid (`PAID` or `UNDER_REVIEW`) and members who
+  left. This is rechecked just before each reminder.
+- **No duplicates:** the sweep locks the member's row and commits `debt_reminder_stage` before it
+  sends, so overlapping workers and restarts cannot repeat a reminder. If the notifier raises, the
+  stage is restored and the next sweep retries. `TelegramSchedulerNotifier` logs a failed group
+  message instead of raising, so that reminder is not retried. A crash between the commit and the
+  send also loses the reminder rather than sending it twice.
+- **Testing:** pass the time to `SchedulerService.tick(now=...)`, or shorten the two
+  `DEBT_REMINDER_*_MINUTES` settings.
+
 ## Database
 
 PostgreSQL on Neon, SQLAlchemy 2.0 (async) with `asyncpg`, Alembic migrations.
@@ -561,10 +620,20 @@ needs manual approval (photo, meter and rent expenses, BR02).
 `tests/db/` runs the migrations and exercises the repositories against a real
 PostgreSQL. Point `TEST_DATABASE_URL` at a **disposable** database: each run drops
 and recreates its `public` schema. A Neon branch or a local PostgreSQL works; the
-suite refuses to run if it points at `DATABASE_URL`.
+suite refuses to run if it points at `DATABASE_URL`, including Neon pooler/direct
+and loopback aliases. DB tests skip unless `--run-db-tests` explicitly permits
+schema deletion for that run; hostname normalization cannot detect every alias.
+
+Put `TEST_DATABASE_URL` in `src/backend/.env`, then run from `src/backend`:
 
 ```bash
-TEST_DATABASE_URL=postgresql://<user>:<password>@<host>/<test_db> uv run pytest tests/db
+uv run pytest tests/db --run-db-tests
+```
+
+Alternatively, provide it in the process environment (which overrides `.env`):
+
+```bash
+TEST_DATABASE_URL=postgresql://<user>:<password>@<host>/<test_db> uv run pytest tests/db --run-db-tests
 ```
 
 ## Telegram limits to remember

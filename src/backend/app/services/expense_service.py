@@ -132,6 +132,7 @@ class ReviewedSplit:
     display_name: str
     share_amount: int
     decision: ApprovalDecision | None
+    telegram_user_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -650,7 +651,14 @@ class ExpenseService:
         elif action == "cancel":
             if not creator:
                 raise PermissionDeniedError("Chỉ người tạo được thực hiện thao tác này.")
-        elif creator or actor not in involved:
+        elif creator:
+            if action in {"agree", "reject"}:
+                raise PermissionDeniedError(
+                    "Bạn đã được ghi nhận đồng ý khi chia sẻ khoản chi. "
+                    "Chỉ người tham gia khác được đồng ý hoặc từ chối."
+                )
+            raise PermissionDeniedError("Chỉ người tham gia khác được thêm lý do từ chối.")
+        elif actor not in involved:
             raise PermissionDeniedError("Chỉ người liên quan được thực hiện thao tác này.")
         now = datetime.now(UTC)
         if (
@@ -920,6 +928,7 @@ class ExpenseService:
                     names.get(s.member_id, "Thành viên"),
                     s.share_amount,
                     votes.get(s.member_id),
+                    members[s.member_id].telegram_user_id if s.member_id in members else None,
                 )
                 for s in expense.splits
             ),

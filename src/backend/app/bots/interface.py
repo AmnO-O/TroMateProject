@@ -125,6 +125,7 @@ class SplitLineDTO:
     display_name: str
     share_amount: int
     decision: Literal["PENDING", "AGREE", "REJECT"] = "PENDING"
+    telegram_user_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
