@@ -196,3 +196,31 @@ def test_conflict_refreshes_permissions_and_clears_obsolete_fields(screen, statu
     expected = ["Thêm lý do"] if status == "DISPUTED" else []
     assert page.locator("#expense-actions button").all_text_contents() == expected
     assert [r["action"] for r in state["requests"]] == ["refresh", "reject", "refresh"]
+
+
+def test_saved_vote_redraws_the_screen(screen):
+    page, state = screen(review(role="participant"))
+    lan = page.locator("#expense-summary li").filter(has_text="Lan")
+    expect(lan).to_have_text("Lan150.000đChờ duyệt")
+    state["view"] = review("DISPUTED", "participant", version=2)
+    state["view"]["splits"][0]["decision"] = "REJECT"
+    page.get_by_role("button", name="Đồng ý", exact=True).click()
+    expect(page.locator("#expense-feedback")).to_contain_text("Đã lưu")
+    expect(lan).to_contain_text("Đã từ chối")
+    expect(page.locator("#expense-summary .error-card")).to_contain_text("Lan: Sai số tiền")
+
+
+@pytest.mark.parametrize(
+    "seconds,text",
+    [
+        (2 * 86400, "2 ngày"),
+        (172778, "1 ngày 23 giờ"),
+        (5 * 3600 + 60, "5 giờ 1 phút"),
+        (3600, "1 giờ"),
+        (61, "1 phút 1 giây"),
+        (9, "9 giây"),
+    ],
+)
+def test_remaining_time_is_readable(screen, seconds, text):
+    page, _ = screen()
+    assert page.evaluate(f"formatRemaining({seconds})") == text

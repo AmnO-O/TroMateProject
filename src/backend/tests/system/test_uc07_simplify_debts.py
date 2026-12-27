@@ -101,6 +101,7 @@ def test_plan_after_settlement(system):
     confirmed_debts(room)
     minh, lan = room["Minh"], room["Lan"]
     lan.add_bank()
+    lan.start_private_chat()
     body = {"recipient_member_id": lan.member_id, "amount": 200_000}
     payment = minh.api("POST", "/payments", json=body).json()["payment"]
     minh.api("POST", f"/payments/{payment['id']}/paid")

@@ -62,6 +62,7 @@ from app.bots.interface import (
     DraftSummaryDTO,
     SplitLineDTO,
 )
+from app.bots.telegram_notifier import expense_link_keyboard, render_auto_confirmed_html
 from app.core.config import Settings
 from app.db.enums import MemberStatus
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -308,6 +309,15 @@ class AiogramEngine(BotEngine):
                 await self.bot.send_message(
                     chat_id, f'<a href="tg://user?id={recipient}">Thông báo</a> · ' + text
                 )
+            return
+        if job.kind == "auto_confirmed":
+            await self.bot.send_message(
+                chat_id,
+                render_auto_confirmed_html(
+                    review.description, review.total_amount, review.payer_name
+                ),
+                reply_markup=expense_link_keyboard(self.username, expense, chat_id),
+            )
             return
         card = self._review_card(chat_id, review)
         if card.rejection and len(card.rejection) > 1200:

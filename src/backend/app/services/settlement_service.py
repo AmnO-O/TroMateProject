@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Protocol
 
 from app.adapters.image_store import (
     IImageStore,
@@ -33,6 +35,8 @@ from app.repositories.payment_repository import PaymentRepository
 from app.services.debt_engine import simplify_debts
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.services.scheduler_service import sync_room_debt_timers_in_uow
+
+logger = logging.getLogger(__name__)
 
 _MIME_TO_EXTENSION: dict[str, str] = {
     "image/jpeg": "jpg",
@@ -143,6 +147,19 @@ class WrongBankNotice:
     notice: str
 
 
+class PaymentNotifier(Protocol):
+    """Outbound messages about payment status changes (UC08)."""
+
+    async def notify_payment_status(
+        self,
+        *,
+        chat_id: int,
+        room_name: str,
+        payment: PaymentDetail,
+        proof: bytes | None = None,
+    ) -> None: ...
+
+
 class SettlementService:
     """Manages user bank accounts, UC07 settlement plans, and UC08/UC09 VietQR payments."""
 
@@ -151,10 +168,12 @@ class SettlementService:
         uow_factory: UnitOfWorkFactory = UnitOfWork,
         qr_generator: IQrGenerator | None = None,
         image_store: IImageStore | None = None,
+        notifier: PaymentNotifier | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._qr_generator: IQrGenerator = qr_generator or VietQRAdapter()
         self._image_store = image_store
+        self._notifier = notifier
 
     # --- Bank accounts -------------------------------------------------------
 
@@ -662,6 +681,40 @@ class SettlementService:
             await sync_room_debt_timers_in_uow(uow, room.id, now)
             await uow.commit()
             return await _load_payment_detail(repo, room, payment)
+
+    async def notify_status(self, chat_id: int, payment: PaymentDetail) -> None:
+        """Tell the parties about a saved status change. A failure never affects the payment."""
+
+        if self._notifier is None:
+            return
+        try:
+            async with self._uow_factory() as uow:
+                room = await uow.rooms.get_room_by_chat_id(chat_id)
+                attachment = (
+                    await _payments(uow).get_attachment(payment.proof_attachment_id)
+                    if payment.status == PaymentStatus.PAID and payment.proof_attachment_id
+                    else None
+                )
+                room_name = room.name if room is not None else ""
+                proof_key = attachment.object_key if attachment is not None else None
+            await self._notifier.notify_payment_status(
+                chat_id=chat_id,
+                room_name=room_name,
+                payment=payment,
+                proof=await self._load_proof(proof_key),
+            )
+        except Exception:
+            logger.exception("Payment notification failed (%s)", payment.payment_id)
+
+    async def _load_proof(self, object_key: str | None) -> bytes | None:
+        if object_key is None or self._image_store is None:
+            return None
+        try:
+            data, _ = await self._image_store.get(object_key)
+        except Exception:
+            logger.exception("Payment proof could not be loaded; notifying without it")
+            return None
+        return data
 
 
 # --- Helpers -----------------------------------------------------------------

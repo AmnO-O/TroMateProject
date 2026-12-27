@@ -44,6 +44,7 @@ class BotMessage:
     edits: int = 0
     is_bot: bool = True
     author: str = "TroMate"
+    has_photo: bool = False
 
     @property
     def text(self) -> str:
@@ -96,7 +97,7 @@ class FakeUpstream:
                 self._reply(200, upstream.files.get(name, b""), "application/octet-stream")
 
             def do_POST(self) -> None:
-                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                body = self._body()
                 if ":generateContent" in self.path:
                     status, payload = upstream._gemini(json.loads(body))
                 else:
@@ -104,6 +105,16 @@ class FakeUpstream:
                     params = _form(body, self.headers.get("Content-Type", ""))
                     status, payload = upstream._telegram(self.path, method, params)
                 self._reply(status, json.dumps(payload).encode(), "application/json")
+
+            def _body(self) -> bytes:
+                if self.headers.get("Transfer-Encoding", "").lower() != "chunked":
+                    return self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                body = b""  # aiogram streams uploads such as sendPhoto
+                while size := int(self.rfile.readline(), 16):
+                    body += self.rfile.read(size)
+                    self.rfile.readline()
+                self.rfile.readline()
+                return body
 
             def _reply(self, status: int, body: bytes, content_type: str) -> None:
                 self.send_response(status)
@@ -229,7 +240,7 @@ class FakeUpstream:
                     "has_custom_certificate": False,
                     "pending_update_count": 0,
                 }
-            case "sendMessage":
+            case "sendMessage" | "sendPhoto":
                 return self._send(params)
             case "editMessageText":
                 return self._edit(params)
@@ -257,8 +268,9 @@ class FakeUpstream:
         if chat_id > 0 and chat_id not in self.started_users:
             raise TelegramError(403, "Forbidden: bot can't initiate conversation with a user")
         message = BotMessage(
-            chat_id, self.next_id(), _body(params), _json(params.get("reply_markup"))
-        )
+            chat_id, self.next_id(), _body(params), _json(params.get("reply_markup")),
+            has_photo="photo" in params,
+        )  # fmt: skip
         self.messages.append(message)
         return self.as_telegram(message)
 
@@ -293,7 +305,7 @@ class FakeUpstream:
 def _body(params: dict[str, Any]) -> str:
     """Message HTML; Telegram rejects unknown or unescaped tags."""
 
-    text = params["text"]
+    text = params["caption"] if "photo" in params else params["text"]
     if params.get("parse_mode") != "HTML":
         return html.escape(text, quote=False)
     leftover = _TAG.sub(lambda m: "" if m[1].lower() in _ALLOWED_TAGS else m[0], text)
@@ -313,7 +325,7 @@ def _form(body: bytes, content_type: str) -> dict[str, Any]:
         return {
             part.get_param("name", header="content-disposition"): part.get_payload(
                 decode=True
-            ).decode()
+            ).decode(errors="replace")
             for part in message.iter_parts()
         }
     return {key: values[-1] for key, values in parse_qs(body.decode()).items()}

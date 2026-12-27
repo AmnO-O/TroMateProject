@@ -977,6 +977,7 @@ class ExpenseService:
                 if approval.expense_version == old_version:
                     approval.expense_version = old_version + 1
             uow.expenses.enqueue(expense)
+            uow.expenses.enqueue(expense, "auto_confirmed")
             await self._post_ledger(uow, expense, deadline)
             await self._on_expense_confirmed(uow, expense, deadline)
 
