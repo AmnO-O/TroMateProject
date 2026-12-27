@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -184,3 +185,31 @@ async def test_uc08_af03_and_uc09_af02_in_db(uow_factory) -> None:
     plan = await service.get_settlement_plan(CHAT_ID, 3)
     assert plan.pending_payments == ()
     assert len(plan.suggested_transfers) == 2
+
+
+@pytest.mark.parametrize("confirm_first", [False, True])
+async def test_concurrent_reports_settle_a_debt_once(uow_factory, confirm_first: bool) -> None:
+    """SYS-DEF-06: reports racing each other, or a confirmation, never cover one debt twice."""
+
+    room = await make_room(uow_factory)
+    await _seed_confirmed_balances(uow_factory, room)
+    service = SettlementService(uow_factory)
+    await service.add_bank_account(1, "970436", "0123456789", "NGUYEN VAN HAO")
+    payments = [
+        await service.create_payment(CHAT_ID, 2, room.rep.member_id, 100_000) for _ in range(4)
+    ]
+    racing = [service.mark_paid(p.payment_id, CHAT_ID, 2) for p in payments[1:]]
+    if confirm_first:
+        await service.mark_paid(payments[0].payment_id, CHAT_ID, 2)
+        racing.append(service.confirm_received(payments[0].payment_id, CHAT_ID, 1))
+    results = await asyncio.gather(*racing, return_exceptions=True)
+    assert sum(not isinstance(r, Exception) for r in results) == 1
+    assert all(isinstance(r, ConflictError) for r in results if isinstance(r, Exception))
+
+    plan = await service.get_settlement_plan(CHAT_ID, 2)
+    for payment in plan.pending_payments:
+        await service.confirm_received(payment.payment_id, CHAT_ID, 1)
+    async with uow_factory() as uow:
+        net = await uow.ledger.net_balances(room.room_id)
+    assert net[room.lan.member_id] == 0
+    assert net[room.rep.member_id] == 100_000

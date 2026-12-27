@@ -165,7 +165,6 @@ def test_status_change_notices(room, payment):
 
 
 @scenario("UC08-S09", "error", "S3.3")
-@known_defect("SYS-DEF-06", "One debt can be paid and settled several times")
 def test_debt_is_settled_once(room, payment):
     """Minh reports two payments for the same 200,000 debt; only one can settle it."""
 
@@ -175,5 +174,4 @@ def test_debt_is_settled_once(room, payment):
     for item in payments:
         step(room["Minh"], item, "paid")
         step(room["Lan"], item, "confirm")
-    with specified():
-        assert room.balances() == {"Huy": 100_000, "Lan": 0, "Minh": 0, "An": -100_000}
+    assert room.balances() == {"Huy": 100_000, "Lan": 0, "Minh": 0, "An": -100_000}

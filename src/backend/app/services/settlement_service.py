@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -244,16 +245,9 @@ class SettlementService:
             key=lambda item: (-item.amount, item.display_name.casefold(), str(item.member_id)),
         )
 
-        working_balances: dict[uuid.UUID, int] = {
-            item.member_id: item.amount for item in balances
-        }
-        for payment in in_flight:
-            working_balances[payment.payer_member_id] = (
-                working_balances.get(payment.payer_member_id, 0) + payment.amount
-            )
-            working_balances[payment.recipient_member_id] = (
-                working_balances.get(payment.recipient_member_id, 0) - payment.amount
-            )
+        working_balances = _without_in_flight(
+            {item.member_id: item.amount for item in balances}, in_flight
+        )
 
         names = {member.id: member.user.display_name for member in room.members}
         suggested_transfers = tuple(
@@ -317,7 +311,7 @@ class SettlementService:
         _validate_payment_amount(amount)
 
         async with self._uow_factory() as uow:
-            room, payer = await _load_room_and_member(uow, chat_id, payer_tg_id)
+            room, payer = await _load_room_and_member(uow, chat_id, payer_tg_id, lock_room=True)
             if payer.status == MemberStatus.LEFT:
                 raise PermissionDeniedError("Bạn đã rời phòng.")
 
@@ -330,6 +324,10 @@ class SettlementService:
                 raise ValidationError("Người nhận đã rời phòng.")
 
             repo = _payments(uow)
+            outstanding = await _outstanding_balances(uow, repo, room)
+            _ensure_covers_debt(
+                amount, min(-outstanding.get(payer.id, 0), outstanding.get(recipient.id, 0))
+            )
             bank_account = await _require_recipient_bank_account(repo, recipient)
 
             payment_id = uuid.uuid4()
@@ -419,13 +417,17 @@ class SettlementService:
     ) -> PaymentDetail:
         stored_object_key: str | None = None
         async with self._uow_factory() as uow:
-            room, payer = await _load_room_and_member(uow, chat_id, payer_tg_id)
+            room, payer = await _load_room_and_member(uow, chat_id, payer_tg_id, lock_room=True)
             repo = _payments(uow)
             payment = await _require_room_payment(repo, payment_id, room.id, for_update=True)
             if payment.payer_member_id != payer.id:
                 raise PermissionDeniedError("Chỉ người chuyển tiền mới có thể xác nhận đã chuyển.")
             if payment.status != PaymentStatus.PENDING:
                 raise ConflictError("Thanh toán này không còn ở trạng thái chờ chuyển.")
+            # Another payment may have covered this debt since the QR code was opened (BR07).
+            # Only the payer's side is checked: the money may already have reached the recipient.
+            outstanding = await _outstanding_balances(uow, repo, room)
+            _ensure_covers_debt(payment.amount, -outstanding.get(payer.id, 0))
 
             if proof_bytes is not None:
                 if not proof_content_type or not proof_content_type.strip():
@@ -491,7 +493,11 @@ class SettlementService:
         self, payment_id: uuid.UUID, chat_id: int, recipient_tg_id: int
     ) -> PaymentDetail:
         async with self._uow_factory() as uow:
-            room, recipient = await _load_room_and_member(uow, chat_id, recipient_tg_id)
+            # Locked so that a payment moving from in-flight to the ledger is never missed by
+            # a concurrent report that reads both.
+            room, recipient = await _load_room_and_member(
+                uow, chat_id, recipient_tg_id, lock_room=True
+            )
             repo = _payments(uow)
             payment = await _require_room_payment(repo, payment_id, room.id, for_update=True)
             if payment.recipient_member_id != recipient.id:
@@ -745,10 +751,49 @@ async def _require_owned_bank_account(
     return account
 
 
+def _without_in_flight(
+    net: Mapping[uuid.UUID, int], in_flight: Iterable[Payment]
+) -> dict[uuid.UUID, int]:
+    """Net balances as if every reported but unsettled payment had already been received."""
+
+    balances = dict(net)
+    for payment in in_flight:
+        balances[payment.payer_member_id] = (
+            balances.get(payment.payer_member_id, 0) + payment.amount
+        )
+        balances[payment.recipient_member_id] = (
+            balances.get(payment.recipient_member_id, 0) - payment.amount
+        )
+    return balances
+
+
+async def _outstanding_balances(
+    uow: UnitOfWork, repo: PaymentRepository, room: Room
+) -> dict[uuid.UUID, int]:
+    return _without_in_flight(
+        await uow.ledger.net_balances(room.id),
+        await repo.list_in_flight_payments_for_room(room.id),
+    )
+
+
+def _ensure_covers_debt(amount: int, outstanding: int) -> None:
+    """One debt is settled at most once: a payment never exceeds what is still owed (BR07)."""
+
+    if outstanding <= 0:
+        raise ConflictError(
+            "Khoản nợ này đã được thanh toán hoặc đang chờ xác nhận.", code="NO_OUTSTANDING_DEBT"
+        )
+    if amount > outstanding:
+        raise ConflictError(
+            f"Khoản nợ hiện chỉ còn {outstanding:,}đ. Hãy mở lại thanh toán.",
+            code="EXCEEDS_OUTSTANDING_DEBT",
+        )
+
+
 async def _load_room_and_member(
-    uow: UnitOfWork, telegram_chat_id: int, telegram_user_id: int
+    uow: UnitOfWork, telegram_chat_id: int, telegram_user_id: int, *, lock_room: bool = False
 ) -> tuple[Room, RoomMember]:
-    room = await uow.rooms.get_room_by_chat_id(telegram_chat_id)
+    room = await uow.rooms.get_room_by_chat_id(telegram_chat_id, for_update=lock_room)
     if room is None:
         raise NotFoundError("Không tìm thấy phòng.")
     member = next((m for m in room.members if m.user.telegram_user_id == telegram_user_id), None)

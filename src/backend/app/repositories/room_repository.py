@@ -22,7 +22,8 @@ class RoomRepository(BaseRepository):
     ) -> Room | None:
         stmt = select(Room).where(Room.telegram_chat_id == telegram_chat_id)
         if for_update:
-            stmt = stmt.with_for_update()
+            # FOR NO KEY UPDATE: rows that reference the room can still be inserted.
+            stmt = stmt.with_for_update(key_share=True)
         return (await self._session.scalars(stmt)).one_or_none()
 
     async def add_room(self, room: Room) -> Room:
