@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from tests.system.features import scenario
 from tests.system.harness import Member, SharedExpense, start_param_of
@@ -20,6 +20,12 @@ def open_review(ui: Any, member: Member, expense: SharedExpense) -> Page:
     return page
 
 
+def person(page: Page, name: str) -> Locator:
+    """A member's row on the review screen: name, share and answer."""
+
+    return page.locator("#expense-summary li").filter(has_text=name)
+
+
 def actions(page: Page) -> list[str]:
     return page.locator("#expense-actions button").all_inner_texts()
 
@@ -31,13 +37,15 @@ def test_everyone_agrees(system, ui):
     room = system.room()
     expense = room["Huy"].log(GROCERIES)
     lan = open_review(ui, room["Lan"], expense)
-    for part in ("Chờ duyệt", "Groceries", "Người trả: Huy", "+300.000đ", "Cách chia: Chia đều",
-                 "Huy: Đã đồng ý", "Lan: Chờ duyệt"):  # fmt: skip
-        expect(lan.locator("#expense-summary")).to_contain_text(part)
+    for part in ("Chờ duyệt", "Groceries", "Huy", "300.000đ", "Chia đều"):
+        expect(lan.locator("#expense-summary section").first).to_contain_text(part)
+    expect(person(lan, "Huy")).to_have_text("Huy100.000đĐã đồng ý")
+    expect(person(lan, "Lan")).to_have_text("Lan100.000đChờ duyệt")
     expect(lan.locator("#expense-time")).to_contain_text("Thời gian còn lại")
     assert actions(lan) == ["Đồng ý", "Từ chối"]
     lan.get_by_role("button", name="Đồng ý", exact=True).click()
     expect(lan.locator("#expense-feedback")).to_contain_text("Đã lưu")
+    expect(person(lan, "Lan")).to_contain_text("Đã đồng ý")
     expense.wait_card("Đồng ý: 2/3", "Minh: 100,000đ · ⏳ Chờ duyệt")
     assert set(room.balances().values()) == {0}
 
@@ -164,7 +172,7 @@ def test_outdated_card(system, ui):
     edit(expense, room, total=330_000)
     page = ui.open(room["Lan"], old_link)
     expect(page.locator("#expense-feedback")).to_contain_text("Khoản chi đã thay đổi")
-    expect(page.locator("#expense-summary")).to_contain_text("+330.000đ")
+    expect(page.locator("#expense-summary")).to_contain_text("330.000đ")
     assert expense.review(room["Lan"], "agree", version=1).status_code == 409
     toast = room["Lan"].press(expense.card, f"expense:agree:{expense.id}:1")
     assert toast.alert and "đã thay đổi" in toast.text

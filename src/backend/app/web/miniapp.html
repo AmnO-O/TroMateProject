@@ -914,6 +914,15 @@
         border-radius: 10px; background: var(--bg-canvas); color: var(--text-ink); font: inherit;
       }
       #expense-splits label { grid-template-columns: auto 1fr minmax(80px, 36%); align-items: center; }
+      .review-total { margin: 10px 0 12px; font-size: 30px; line-height: 38px; font-weight: 800; letter-spacing: -0.03em; }
+      .review-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+      .review-facts dt { color: var(--text-muted); }
+      .review-facts dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+      .review-text { margin: 6px 0 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+      #expense-heading { overflow-wrap: anywhere; margin-bottom: 14px; }
+      #expense-time { margin: 0 0 14px; color: var(--text-muted); font-size: 14px; }
+      #expense-changes { display: block; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
+      :is(#expense-time, #expense-changes):empty { display: none; }
       #expense-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
       #expense-actions button, #expense-submit {
         border: 0; border-radius: 10px; background: var(--brand-teal); color: var(--text-on-primary);
@@ -1230,7 +1239,7 @@
 
     <main id="expense-screen" lang="vi" hidden>
       <h1 id="expense-heading">Khoản chi</h1>
-      <p id="expense-summary"></p>
+      <div id="expense-summary"></div>
       <p id="expense-time"></p>
       <strong id="expense-changes"></strong>
       <nav id="expense-actions"></nav>
@@ -2113,6 +2122,73 @@
 
       let reviewTimer;
 
+      function formatRemaining(seconds) {
+        const days = Math.floor(seconds / 86400), hours = Math.floor(seconds / 3600) % 24;
+        const minutes = Math.floor(seconds / 60) % 60;
+        if (days) return `${days} ngày` + (hours ? ` ${hours} giờ` : "");
+        if (hours) return `${hours} giờ` + (minutes ? ` ${minutes} phút` : "");
+        return minutes ? `${minutes} phút ${seconds % 60} giây` : `${seconds % 60} giây`;
+      }
+
+      function renderExpenseReview(view) {
+        const el = id => document.getElementById(id);
+        const node = (tag, className, ...children) => {
+          const element = document.createElement(tag);
+          element.className = className;
+          element.append(...children);
+          return element;
+        };
+        const card = (title, ...children) => node("section", "card", node("h2", "", title), ...children);
+        const money = amount => formatAmount(amount, amount < 0);
+        const statuses = {DRAFT:["Bản nháp"], PENDING:["Chờ duyệt","amber"], DISPUTED:["Đã từ chối","red"],
+                          CONFIRMED:["Đã xác nhận","green"], CANCELLED:["Đã hủy"]};
+        const decisions = {AGREE:["Đã đồng ý","green"], REJECT:["Đã từ chối","red"]};
+        const splitTypes = {EQUAL:"Chia đều", CUSTOM_RATIO:"Theo tỉ lệ", CUSTOM_AMOUNT:"Theo số tiền"};
+
+        el("expense-heading").textContent = view.description;
+        el("expense-changes").textContent = view.last_change;
+
+        const facts = node("dl", "review-facts");
+        for (const [label, value] of [["Danh mục", view.category_name], ["Người trả", view.payer_name],
+                                      ["Cách chia", splitTypes[view.split_type]]])
+          facts.append(node("dt", "", label), node("dd", "", value));
+        const overview = node("section", "card", makeChip(...statuses[view.status]),
+          node("p", "review-total", money(view.total_amount)), facts);
+
+        const people = node("ul", "list");
+        const addPerson = (name, share, decision) => people.append(node("li", "",
+          node("div", "row-left", node("div", "", node("div", "row-title", name), node("div", "row-meta", share))),
+          makeChip(...(decisions[decision] || ["Chờ duyệt","amber"]))));
+        if (!(view.payer_id in view.shares)) addPerson(view.payer_name, "Không chia phần", view.payer_decision);
+        for (const split of view.splits) addPerson(split.display_name, money(split.share_amount), split.decision);
+
+        const cards = [overview];
+        if (view.rejection) {
+          const rejected = card("Lý do từ chối", node("p", "review-text", view.rejection));
+          rejected.classList.add("error-card");
+          cards.push(rejected);
+        }
+        cards.push(card("Phần chia và phản hồi", people));
+        if (view.invoice_details)
+          cards.push(card("Chi tiết hóa đơn",
+            node("p", "review-text", billLines(view.invoice_details, money).join("\n"))));
+        if (view.status === "DISPUTED" && !view.can_edit)
+          cards.push(node("p", "row-meta", "Chỉ người tạo được chỉnh sửa hoặc hủy khoản chi."));
+        el("expense-summary").replaceChildren(...cards);
+
+        clearInterval(reviewTimer);
+        el("expense-time").textContent = "";
+        if (view.status === "PENDING" && view.review_deadline) {
+          const tick = () => {
+            const seconds = Math.max(0, Math.ceil((Date.parse(view.review_deadline) - Date.now()) / 1000));
+            el("expense-time").textContent = seconds
+              ? "Thời gian còn lại: " + formatRemaining(seconds) : "Đã đến hạn duyệt.";
+            return seconds;
+          };
+          if (tick()) reviewTimer = setInterval(() => {if (!tick()) clearInterval(reviewTimer);}, 1000);
+        }
+      }
+
       async function openExpense(parameter, botUsername) {
         const [, , , linkedVersion, intent] = parameter.split("_");
         const el = id => document.getElementById(id);
@@ -2153,35 +2229,7 @@
         };
         try {
           const view = await call({action:"refresh", version:Number(linkedVersion)});
-          el("expense-heading").textContent = view.description;
-          const states = {DRAFT:"Bản nháp", PENDING:"Chờ duyệt", DISPUTED:"Đã từ chối",
-                          CONFIRMED:"Đã xác nhận", CANCELLED:"Đã hủy"};
-          const lines = [states[view.status], view.category_name, "Người trả: " + view.payer_name,
-                         formatAmount(view.total_amount), ...view.splits.map(s => s.display_name + ": " + formatAmount(s.share_amount))];
-          if (view.invoice_details) lines.push(...billLines(view.invoice_details));
-          if (view.rejection) lines.push(view.rejection);
-          el("expense-changes").textContent = view.last_change;
-          const decisions = {AGREE:"Đã đồng ý", REJECT:"Đã từ chối"};
-          lines.push("Cách chia: " + ({EQUAL:"Chia đều", CUSTOM_RATIO:"Theo tỉ lệ", CUSTOM_AMOUNT:"Theo số tiền"})[view.split_type]);
-          if (!(view.payer_id in view.shares))
-            lines.push(view.payer_name + ": " + (decisions[view.payer_decision] || "Chờ duyệt"));
-          for (const split of view.splits)
-            lines.push(split.display_name + ": " + (decisions[split.decision] || "Chờ duyệt"));
-          if (view.status === "DISPUTED" && !view.can_edit)
-            lines.push("Chỉ người tạo được chỉnh sửa hoặc hủy khoản chi.");
-          clearInterval(reviewTimer);
-          el("expense-time").textContent = "";
-          if (view.status === "PENDING" && view.review_deadline) {
-            const tick = () => {
-              const seconds = Math.max(0, Math.ceil((Date.parse(view.review_deadline) - Date.now()) / 1000));
-              el("expense-time").textContent = seconds ? "Thời gian còn lại: " + Math.floor(seconds/60) + " phút " + seconds%60 + " giây" : "Đã đến hạn duyệt.";
-              return seconds;
-            };
-            if (tick()) {
-              reviewTimer = setInterval(() => {if (!tick()) clearInterval(reviewTimer);},1000);
-            }
-          }
-          el("expense-summary").textContent = lines.join(" · ");
+          renderExpenseReview(view);
           const stale = view.version !== Number(linkedVersion);
           const allowed = {agree:view.can_vote, reject:view.can_vote, edit:view.can_edit,
                            cancel:view.can_cancel, addreason:view.can_add_reason};
@@ -2292,7 +2340,7 @@
                   payload.reason = el("expense-reason").value;
                   payload.note = el("expense-note").value;
                 }
-                await call(payload);
+                renderExpenseReview(await call(payload));
                 el("expense-form").hidden = true; feedback.textContent = "Đã lưu. Bot sẽ cập nhật thông báo trong nhóm.";
               } catch (error) {
                 if (error.status === 409) {
@@ -2809,17 +2857,17 @@
       }
 
       const utilities = {electricity:"Điện", water:"Nước"};
-      function billLines(bill) {
-        const lines = ["Rent · " + bill.period, "Tiền phòng: " + formatAmount(bill.rent)];
+      function billLines(bill, money = formatAmount) {
+        const lines = ["Rent · " + bill.period, "Tiền phòng: " + money(bill.rent)];
         for (const [key, name] of Object.entries(utilities)) {
           const line = bill[key];
           if (!line) continue;
-          lines.push(name + ": " + formatAmount(line.amount));
+          lines.push(name + ": " + money(line.amount));
           if (line.usage != null)
-            lines.push(`(${line.current} − ${line.previous}) × ${line.unit_price} = ${formatAmount(line.expected)}`);
+            lines.push(`(${line.current} − ${line.previous}) × ${line.unit_price} = ${money(line.expected)}`);
         }
         for (const [label, amount] of Object.entries(bill.surcharges))
-          lines.push(label + ": " + formatAmount(amount));
+          lines.push(label + ": " + money(amount));
         return lines.concat(bill.warnings);
       }
 
