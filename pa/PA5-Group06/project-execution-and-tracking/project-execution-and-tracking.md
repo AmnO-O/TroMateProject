@@ -18,7 +18,7 @@ Quick index of the repository, releases, collaboration tools, and evidence for T
 | GitHub Repository | Source code & documentation (`/src`, `/docs`, `/pa`) | https://github.com/AmnO-O/TroMateProject | **Public** repository (`main` branch) |
 | Baseline Release (`v0.2.0`) | PA4 baseline release (UC01 & UC05 working paths) | https://github.com/AmnO-O/TroMateProject/releases/tag/v0.2.0 | **Public** release tag (`54ef0d5`) |
 | PA5 Release Candidate Tag | PA5 release tag (e.g., `v0.3.0`) | _Add final tag URL upon release publish_ ([SCRUM-154](https://apcs24-cs300.atlassian.net/browse/SCRUM-154)) | Clean-clone verification completed |
-| PA5 Demo Video (Google Drive) | PA5 working software demo recording | _Add final Drive link upon upload_ ([SCRUM-166](https://apcs24-cs300.atlassian.net/browse/SCRUM-166)) | Shared Google Drive folder (anyone with link) |
+| PA5 Demo Video (Google Drive) | PA5 working software demo recording | https://drive.google.com/file/d/177tzqX4J1cU7gXayN2yQju_0Jrti6jAP/view ([SCRUM-166](https://apcs24-cs300.atlassian.net/browse/SCRUM-166)) | Shared Google Drive link (anyone with link) |
 | Jira (Sprint 5 Board) | Sprint 5 backlog, tasks, status, and defect tracking | https://apcs24-cs300.atlassian.net/jira | TA/lecturer sends a **join request** via group link |
 | Slack | Team notifications, PR review pings & daily coordination | https://join.slack.com/t/cs300-se-tromate/shared_invite/zt-4dh1m05o5-LKBekZ~MCLww6Gh~3hNc4A | TA/lecturer joins via **shared invite link** |
 | PA5 Scope Matrix | Traceability of 11 in-scope use cases & exclusions | `pa/PA5-Group06/requirements/pa5-scope-matrix.md` | Merged via [PR #35](https://github.com/AmnO-O/TroMateProject/pull/35) ([SCRUM-146](https://apcs24-cs300.atlassian.net/browse/SCRUM-146)) |
