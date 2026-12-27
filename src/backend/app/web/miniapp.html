@@ -2055,7 +2055,6 @@
             return;
           }
           state.balance = balance;
-          if (balance.room) state.plan = await readJson(await api("/settlement-plan"));
           document.getElementById("bank-card").hidden = !balance.room;
           renderHeader(session, balance);
 
@@ -2063,9 +2062,12 @@
           if (balance.room) {
             setupInvoice();
             try {
-              expenseList = await fetchLedger();
+              [expenseList, state.plan] = await Promise.all([
+                fetchLedger(),
+                api("/settlement-plan").then(readJson),
+              ]);
             } catch (ledgerErr) {
-              showError(ledgerErr.message || "Không tải được lịch sử chi tiêu.", { error: String(ledgerErr) });
+              showError(ledgerErr.message || "Không tải được dữ liệu phòng.", { error: String(ledgerErr) });
               return;
             }
           }

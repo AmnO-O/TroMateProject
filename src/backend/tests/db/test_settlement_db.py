@@ -213,3 +213,37 @@ async def test_concurrent_reports_settle_a_debt_once(uow_factory, confirm_first:
         net = await uow.ledger.net_balances(room.room_id)
     assert net[room.lan.member_id] == 0
     assert net[room.rep.member_id] == 100_000
+
+
+async def test_slow_proof_upload_does_not_block_the_room(uow_factory, tmp_path) -> None:
+    """The room stays usable during an upload, and a proof that lost the race is deleted."""
+
+    room = await make_room(uow_factory)
+    await _seed_confirmed_balances(uow_factory, room)
+    uploading, resume = asyncio.Event(), asyncio.Event()
+
+    class SlowImageStore(LocalImageStore):
+        async def put(self, *args):
+            stored = await super().put(*args)
+            uploading.set()
+            await resume.wait()
+            return stored
+
+    service = SettlementService(uow_factory, image_store=SlowImageStore(tmp_path))
+    await service.add_bank_account(1, "970436", "0123456789", "NGUYEN VAN HAO")
+    slow, fast = [
+        await service.create_payment(CHAT_ID, 2, room.rep.member_id, 100_000) for _ in range(2)
+    ]
+    report = asyncio.create_task(
+        service.mark_paid(
+            slow.payment_id, CHAT_ID, 2, proof_bytes=_TINY_PNG, proof_content_type="image/png"
+        )
+    )
+    await asyncio.wait_for(uploading.wait(), 5)
+    try:
+        await asyncio.wait_for(service.mark_paid(fast.payment_id, CHAT_ID, 2), 5)
+    finally:
+        resume.set()
+        [result] = await asyncio.gather(report, return_exceptions=True)
+    assert isinstance(result, ConflictError)
+    assert not [path for path in tmp_path.rglob("*") if path.is_file()]

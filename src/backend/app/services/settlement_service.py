@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from app.adapters.image_store import (
     IImageStore,
     ImageValidationError,
+    StoredObject,
     build_object_key,
     validate_image_upload,
 )
@@ -415,59 +416,55 @@ class SettlementService:
         proof_bytes: bytes | None = None,
         proof_content_type: str | None = None,
     ) -> PaymentDetail:
-        stored_object_key: str | None = None
-        async with self._uow_factory() as uow:
-            room, payer = await _load_room_and_member(uow, chat_id, payer_tg_id, lock_room=True)
-            repo = _payments(uow)
-            payment = await _require_room_payment(repo, payment_id, room.id, for_update=True)
-            if payment.payer_member_id != payer.id:
-                raise PermissionDeniedError("Chỉ người chuyển tiền mới có thể xác nhận đã chuyển.")
-            if payment.status != PaymentStatus.PENDING:
-                raise ConflictError("Thanh toán này không còn ở trạng thái chờ chuyển.")
-            # Another payment may have covered this debt since the QR code was opened (BR07).
-            # Only the payer's side is checked: the money may already have reached the recipient.
-            outstanding = await _outstanding_balances(uow, repo, room)
-            _ensure_covers_debt(payment.amount, -outstanding.get(payer.id, 0))
+        proof: StoredObject | None = None
+        if proof_bytes is not None:
+            # The upload can be slow, so it runs before the transaction that locks the room.
+            async with self._uow_factory() as uow:
+                room, _, _ = await _load_reportable_payment(uow, payment_id, chat_id, payer_tg_id)
+                room_id = room.id
+            proof = await self._store_proof(room_id, proof_bytes, proof_content_type)
 
-            if proof_bytes is not None:
-                if not proof_content_type or not proof_content_type.strip():
-                    raise ValidationError("Content-Type của ảnh chứng từ là bắt buộc.")
-                try:
-                    normalized_mime = validate_image_upload(proof_bytes, proof_content_type)
-                except ImageValidationError as exc:
-                    raise ValidationError(str(exc)) from exc
-                if self._image_store is None:
-                    raise ValidationError("Chức năng lưu ảnh chứng từ chưa được cấu hình.")
-
-                extension = _MIME_TO_EXTENSION[normalized_mime]
-                object_key = build_object_key(str(room.id), "payment_proofs", extension)
-                stored = await self._image_store.put(object_key, proof_bytes, normalized_mime)
-                stored_object_key = stored.object_key
-
-                try:
+        try:
+            async with self._uow_factory() as uow:
+                room, payer, payment = await _load_reportable_payment(
+                    uow, payment_id, chat_id, payer_tg_id, for_update=True
+                )
+                repo = _payments(uow)
+                if proof is not None:
                     attachment = Attachment(
                         room_id=room.id,
                         uploaded_by_member_id=payer.id,
-                        object_key=stored.object_key,
-                        content_type=stored.content_type,
-                        size_bytes=stored.size_bytes,
-                        sha256_hash=stored.sha256_hash,
+                        object_key=proof.object_key,
+                        content_type=proof.content_type,
+                        size_bytes=proof.size_bytes,
+                        sha256_hash=proof.sha256_hash,
                     )
                     await repo.add_attachment(attachment)
                     payment.proof_attachment_id = attachment.id
-                    payment.status = PaymentStatus.PAID
-                    payment.paid_at = datetime.now(UTC)
-                    await uow.commit()
-                except Exception:
-                    if stored_object_key is not None:
-                        await self._image_store.delete(stored_object_key)
-                    raise
-            else:
                 payment.status = PaymentStatus.PAID
                 payment.paid_at = datetime.now(UTC)
                 await uow.commit()
+                proof = None  # The saved payment owns the image from here on.
+                return await _load_payment_detail(repo, room, payment)
+        except Exception:
+            if proof is not None and self._image_store is not None:
+                await self._image_store.delete(proof.object_key)
+            raise
 
-            return await _load_payment_detail(repo, room, payment)
+    async def _store_proof(
+        self, room_id: uuid.UUID, data: bytes, content_type: str | None
+    ) -> StoredObject:
+        if not content_type or not content_type.strip():
+            raise ValidationError("Content-Type của ảnh chứng từ là bắt buộc.")
+        try:
+            normalized_mime = validate_image_upload(data, content_type)
+        except ImageValidationError as exc:
+            raise ValidationError(str(exc)) from exc
+        if self._image_store is None:
+            raise ValidationError("Chức năng lưu ảnh chứng từ chưa được cấu hình.")
+        extension = _MIME_TO_EXTENSION[normalized_mime]
+        object_key = build_object_key(str(room_id), "payment_proofs", extension)
+        return await self._image_store.put(object_key, data, normalized_mime)
 
     async def cancel_payment_report(
         self, payment_id: uuid.UUID, chat_id: int, payer_tg_id: int
@@ -788,6 +785,30 @@ def _ensure_covers_debt(amount: int, outstanding: int) -> None:
             f"Khoản nợ hiện chỉ còn {outstanding:,}đ. Hãy mở lại thanh toán.",
             code="EXCEEDS_OUTSTANDING_DEBT",
         )
+
+
+async def _load_reportable_payment(
+    uow: UnitOfWork,
+    payment_id: uuid.UUID,
+    chat_id: int,
+    payer_tg_id: int,
+    *,
+    for_update: bool = False,
+) -> tuple[Room, RoomMember, Payment]:
+    """The payment, if this member can report it as paid now."""
+
+    room, payer = await _load_room_and_member(uow, chat_id, payer_tg_id, lock_room=for_update)
+    repo = _payments(uow)
+    payment = await _require_room_payment(repo, payment_id, room.id, for_update=for_update)
+    if payment.payer_member_id != payer.id:
+        raise PermissionDeniedError("Chỉ người chuyển tiền mới có thể xác nhận đã chuyển.")
+    if payment.status != PaymentStatus.PENDING:
+        raise ConflictError("Thanh toán này không còn ở trạng thái chờ chuyển.")
+    # Another payment may have covered this debt since the QR code was opened (BR07).
+    # Only the payer's side is checked: the money may already have reached the recipient.
+    outstanding = await _outstanding_balances(uow, repo, room)
+    _ensure_covers_debt(payment.amount, -outstanding.get(payer.id, 0))
+    return room, payer, payment
 
 
 async def _load_room_and_member(
