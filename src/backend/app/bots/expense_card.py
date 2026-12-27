@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping, Sequence
 from datetime import UTC, timedelta, timezone
 from html import escape
 
@@ -11,9 +12,16 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from app.bots.interface import (
     ConfirmationCardDTO,
     DraftSummaryDTO,
+    build_draft_back_callback,
     build_draft_cancel_callback,
+    build_draft_cat_callback,
     build_draft_edit_callback,
+    build_draft_mem_callback,
+    build_draft_menu_callback,
+    build_draft_select_category_callback,
+    build_draft_select_member_callback,
     build_draft_share_callback,
+    build_draft_text_callback,
     build_draft_turn_off_callback,
 )
 from app.services.bill_and_draft_service import ExpenseSummary
@@ -185,6 +193,115 @@ def build_draft_summary_keyboard(summary: DraftSummaryDTO) -> InlineKeyboardMark
                 )
             ]
         )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def render_draft_edit_menu_html(summary: DraftSummaryDTO) -> str:
+    """Format the inline edit menu showing current draft values (SCRUM-169)."""
+
+    lines = [
+        "✎ <b>Chỉnh sửa bản nháp</b>",
+        f"🧾 Nội dung: <b>{escape(summary.description)}</b>",
+        f"💰 Số tiền: <b>{summary.total_amount:,}đ</b>",
+        f"🏷️ Danh mục: {escape(summary.category_name)}",
+        f"👤 Người trả: {escape(summary.payer_name)}",
+        "👥 Người tham gia:",
+    ]
+    for split in summary.splits:
+        lines.append(f"• {escape(split.display_name)}: {split.share_amount:,}đ")
+    return "\n".join(lines)
+
+
+def build_draft_edit_menu_keyboard(draft_id: uuid.UUID) -> InlineKeyboardMarkup:
+    """Build inline buttons for the draft edit menu (SCRUM-169)."""
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="✏️ Sửa nội dung / tiền",
+                    callback_data=build_draft_text_callback(draft_id),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🏷️ Đổi danh mục",
+                    callback_data=build_draft_cat_callback(draft_id),
+                ),
+                InlineKeyboardButton(
+                    text="👥 Đổi người tham gia",
+                    callback_data=build_draft_mem_callback(draft_id),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="↩️ Quay lại bản nháp",
+                    callback_data=build_draft_back_callback(draft_id),
+                )
+            ],
+        ]
+    )
+
+
+def build_draft_category_keyboard(
+    draft_id: uuid.UUID,
+    categories: Sequence[tuple[uuid.UUID, str, bool]],
+    current_category_id: uuid.UUID,
+) -> InlineKeyboardMarkup:
+    """Build category picker buttons for editing a text draft."""
+
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, (cid, name, is_manual) in enumerate(categories):
+        prefix = "✓ " if cid == current_category_id else ""
+        suffix = " (thủ công)" if is_manual else ""
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix}{name}{suffix}",
+                    callback_data=build_draft_select_category_callback(draft_id, idx),
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="↩️ Quay lại",
+                callback_data=build_draft_menu_callback(draft_id),
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def build_draft_members_keyboard(
+    draft_id: uuid.UUID,
+    members: Sequence[tuple[uuid.UUID, str, int]],
+    selected_amounts: Mapping[uuid.UUID, int],
+) -> InlineKeyboardMarkup:
+    """Build participant toggle buttons showing current equal split amounts."""
+
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, (mid, name, _tg_id) in enumerate(members):
+        if mid in selected_amounts:
+            label = f"✓ {name} ({selected_amounts[mid]:,}đ)"
+        else:
+            label = name
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=build_draft_select_member_callback(draft_id, idx),
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="↩️ Quay lại",
+                callback_data=build_draft_menu_callback(draft_id),
+            )
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

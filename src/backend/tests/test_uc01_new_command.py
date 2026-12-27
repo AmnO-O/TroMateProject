@@ -1025,13 +1025,13 @@ async def test_uc01_af03_creator_edits_draft_via_force_reply(settings: Settings)
     service, expense_repo, _ = _build_fake_service(api_key="", review_timeout_minutes=1440)
     engine = AiogramEngine(settings, expense_service=service)
     answered: list[tuple[str, dict[str, Any]]] = []
-    edited: list[str] = []
+    edited: list[tuple[str, dict[str, Any]]] = []
 
     async def fake_answer(self: Message, text: str, **kwargs: Any) -> None:
         answered.append((text, kwargs))
 
     async def fake_edit_text(self: Message, text: str, **kwargs: Any) -> None:
-        edited.append(text)
+        edited.append((text, kwargs))
 
     async def fake_cb_answer(self: CallbackQuery, text: str | None = None, **kwargs: Any) -> None:
         return None
@@ -1052,6 +1052,15 @@ async def test_uc01_af03_creator_edits_draft_via_force_reply(settings: Settings)
         await engine.dp.feed_update(
             engine.bot,
             Update.model_validate(_callback_update(edit_cb), context={"bot": engine.bot}),
+        )
+        # SCRUM-169: [Edit] opens the inline edit menu; first button triggers ForceReply
+        text_cb = edited[0][1]["reply_markup"].inline_keyboard[0][0].callback_data
+        assert text_cb is not None and text_cb.startswith("draft:text:")
+        await engine.dp.feed_update(
+            engine.bot,
+            Update.model_validate(
+                _callback_update(text_cb, update_id=103), context={"bot": engine.bot}
+            ),
         )
         prompt_text, prompt_kwargs = answered[1]
         assert prompt_text.startswith("UC01 ")
@@ -1081,7 +1090,7 @@ async def test_uc01_af03_creator_edits_draft_via_force_reply(settings: Settings)
     assert len(expense_repo.saved) == 1
     await _deliver_shared_cards(engine, fake_edit_text)
     assert expense_repo.saved[0].total_amount == 200_000
-    assert "200,000đ" in edited[0]
+    assert "200,000đ" in edited[-1][0]
 
 
 async def test_uc01_non_creator_cannot_act_on_draft(settings: Settings) -> None:
