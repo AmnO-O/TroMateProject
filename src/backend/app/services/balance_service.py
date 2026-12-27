@@ -40,6 +40,7 @@ class SuggestedTransfer:
     to_member_id: uuid.UUID
     to_name: str
     amount: int
+    recipient_has_bank_account: bool = False
 
 
 @dataclass(frozen=True, slots=True)

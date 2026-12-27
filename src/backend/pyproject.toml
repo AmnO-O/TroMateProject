@@ -15,6 +15,9 @@ dependencies = [
   "sqlalchemy[asyncio]>=2.0.40",
   "asyncpg>=0.30",
   "alembic>=1.16",
+  "segno>=1.6.6",
+  "pillow>=13.0.0",
+  "rapidocr-onnxruntime>=1.4.4",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +48,9 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["live_network: opt-in test that calls a real service; unit tests cannot otherwise connect"]
+# pytest's defaults, plus the system tests: `python -m tests.system` runs those.
+norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "system"]
 
 [dependency-groups]
 dev = [
@@ -52,4 +58,8 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "ruff>=0.8",
+]
+system = [
+    "coverage>=7.10",
+    "playwright>=1.60",
 ]

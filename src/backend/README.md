@@ -6,6 +6,88 @@ working software for **UC01** (Log Shared Expense), **UC03b** (Interpret Expense
 Details & Split), **UC05** (Confirm, Reject or Edit Pending Expense), and live
 ledger balances (`SCRUM-122`–`SCRUM-126`, `SCRUM-136`). See [Database](#database).
 
+## PA5 · UC03a receipt and invoice photos
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Set `GEMINI_API_KEY`
+to read photos with Gemini. Without it, or when Gemini fails, the local PaddleOCR
+fallback is tried.
+
+**Receipt (UC01-AF01).** In the room's group, send a photo with the caption `/new`,
+optionally followed by what it was for and who shared it, for example
+`/new Đi chợ chia tao với Nam` or `/new Nam, Lan và tôi`. The bot replies to the
+photo with the merchant, date, items, total and proposed split. Nothing is shared
+until the sender presses **Đúng, chia sẻ**. **Sửa trong Mini App** opens the photo
+beside editable values and marks the ones the member entered. The total comes from
+the receipt, the people and the split come from the caption. A receipt expense
+always needs manual approval and then follows UC05.
+
+| Photo | Response | Scan used |
+|---|---|---|
+| Readable | Draft for review | Yes |
+| Total missing (AF02) | Uses the amount in the caption, otherwise asks for it. Reply to that message, for example `240k` | Yes, the reply is free |
+| Unknown person in the caption | Asks for a corrected caption by reply | Yes, the reply is free |
+| Unreadable (AF01) | Says what must be visible and asks for a clearer photo | No |
+| Not a receipt (AF04), or a meter | Says so, records nothing | No, a readable meter counts |
+| Free room out of scans (UC01-AF02) | Shows the reset date and the text command | No |
+
+A room is paused for an hour after five photos that could not be used. The reading
+is kept in `attachments.scan_details`, so replies still work after a restart.
+
+**Landlord invoice.** In **Ghi hóa đơn chủ trọ**, choose the month and a photo, then
+**Đọc số liệu từ ảnh**. The form is filled for the Room Rep to check. Values that
+could not be read stay empty.
+
+Tests: `uv run --extra all pytest tests/test_uc03a_photo.py tests/db/test_uc03a_photo.py`
+and, with Node.js, Playwright and Chrome, `node --test tests/uc03a_photo_browser.cjs`.
+
+## PA5 · UC04-AF01 landlord invoices
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Open the room
+dashboard as Room Rep and select **Ghi hóa đơn chủ trọ**. Review the amounts,
+correct them, choose participants and preview the split before sharing.
+The bot queues a UC05 card. Only unanimous approval changes the ledger.
+
+The UC03a reader can populate the form through `window.invoiceDraft` before
+load or a `tromate:invoice` CustomEvent with the following JSON as its detail.
+Photo upload and scan accounting are described under UC03a above, standalone
+meter history belongs to the meter flow. The form also supports manual entry.
+
+```json
+{
+  "period": "2026-10",
+  "rent": 4000000,
+  "electricity": {"previous": 1250, "current": 1380, "unit_price": 5000},
+  "water": {"amount": 270000},
+  "surcharges": {"Phí dịch vụ": 200000},
+  "printed_total": 5120000
+}
+```
+
+Send `POST /api/miniapp/invoice` with `X-Telegram-Init-Data`. An empty body
+returns room members and saved tariffs. A JSON body returns a preview.
+Resubmit the reviewed values with its token in `X-Invoice-Review` to share.
+The API recalculates before saving. A mismatch with the printed total blocks
+sharing. A meter discrepancy shows a warning and retains the invoice amount.
+Explicit tariffs are saved at share time. To save a price independently
+without sharing a bill, use **Lưu riêng đơn giá** or send
+`PUT /api/miniapp/invoice/tariff` with `{"utility":"water","price":15000}`.
+Invoices use the same room tariffs and billing periods as standalone meter bills.
+A live invoice blocks separate billing of its included utilities for that month,
+and vice versa. Cancellation releases the period. Only active members can be
+selected. When an amount is present but readings are incomplete, the amount
+is kept without a meter comparison. Confirmation advances each supplied
+current reading unless a newer period has already been recorded.
+
+Omit `participants` for all members or supply member UUIDs. Changing selection
+resets the form to `EQUAL`. For `CUSTOM_AMOUNT` or `CUSTOM_RATIO`, supply
+`shares` keyed by participant UUID in whole VND or hundredths of one percent.
+Include at least one reviewer other than the payer.
+
+Run `uv run pytest tests/test_uc04_invoice.py tests/db/test_uc04_invoice.py`
+with a disposable `TEST_DATABASE_URL` for database tests. With Node.js, Playwright
+and Chrome installed, run `node --test tests/uc04_invoice_browser.cjs` to verify
+that rechecking the dashboard during initialization preserves utility amounts.
+
 ## What is included
 
 - FastAPI app (`v0.2.0`) with `/health`, `/webhook/telegram`, `/miniapp`, and a
@@ -117,6 +199,9 @@ minutes:
 | `DISPUTE_REMINDER_INTERVAL_MINUTES` | BR04, UC05-AF02 | 4320 (3 days) | 10 |
 | `DEADLINE_REMINDER_BEFORE_MINUTES` | BR03, UC06-AF05 | 1440 (24 h) | 5 |
 | `DEADLINE_REMINDER_MIN_WINDOW_MINUTES` | BR03, UC06-AF05 | 1440 (1 day) | 5 |
+| `DEBT_REMINDER_FIRST_MINUTES` | UC10 | 1440 (24 h) | unset |
+| `DEBT_REMINDER_SECOND_MINUTES` | UC10 | 2880 (48 h) | unset |
+| `PAYMENT_CONFIRM_REMINDER_MINUTES` | UC08-AF04 | 1440 (24 h) | unset |
 
 The active values are logged at startup. With `APP_ENV=production`, settings fail to load
 (and the app does not start) if any duration differs from its production value. Each
@@ -279,10 +364,72 @@ PostgreSQL tests separately verify service permissions and persistence.
 
 `aiogram` is an optional extra required for the UC01 bot tests (`tests/test_uc01_new_command.py`);
 running `uv run pytest` without `--extra all` (or `--extra aiogram`) skips them.
-The tests use a fake bot engine, so they do not need a real Telegram token or
-network access. Database integration tests (`tests/db/`) are skipped unless
-`--run-db-tests` is supplied and `TEST_DATABASE_URL` is set in the process environment or `src/backend/.env`;
-process environment values take precedence. See [Database tests](#database-tests).
+Unit tests do not need a real Telegram token, `.env` or network access:
+`tests/conftest.py` ignores `.env` and rejects network connections in unit tests.
+Database integration tests (`tests/db/`) read `TEST_DATABASE_URL` from the process
+environment or `src/backend/.env`, with process environment taking precedence.
+They skip unless `--run-db-tests` explicitly permits resetting the disposable database;
+see [Database tests](#database-tests).
+
+### Unit tests with coverage
+
+Each main component has a named unit-testing agent (SCRUM-155). One command runs them all and
+measures statement, method and branch coverage:
+
+```bash
+uv run --all-extras --group system python -m tests.unit
+```
+
+It needs no PostgreSQL, Telegram, Gemini or browser. The command fails if a test fails or statement
+coverage is below 80%.
+
+| Output in `unit-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, coverage, agent-to-component mapping, result of every test |
+| `pytest.txt` | Test log |
+| `coverage.txt`, `coverage.xml`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/unit-tests/`.
+- `--agent NAME` runs one agent, for example `--agent settlement`; `--output DIR` writes somewhere
+  else. Such a partial run reports its own, lower coverage.
+- `tests/unit/agents.py` maps each agent to its modules and test files.
+  `tests/test_unit_agents.py` fails if a new module or test file has no agent.
+
+### System tests
+
+The system tests (SCRUM-156) use the running application the way roommates do: Telegram updates
+go to its webhook, the Mini App opens in Chromium, and coverage.py measures the application
+process. They are not part of the default `pytest` run. Install Chromium once, then run them with
+one command, which takes about ten minutes:
+
+```bash
+uv run --all-extras --group system playwright install --with-deps chromium-headless-shell
+uv run --all-extras --group system python -m tests.system
+```
+
+They need the PostgreSQL server programs (`initdb` and `postgres`) to start a private temporary
+database. To use another server, set `SYSTEM_TEST_DATABASE_URL` to an **empty** database.
+
+| Output in `system-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, code and functional coverage, scenario-to-feature mapping, known defects |
+| `scenarios.json`, `pytest.txt` | Result of every scenario |
+| `screenshots/` | Final Mini App pages and chat transcript of each scenario |
+| `coverage.txt`, `coverage.xml`, `coverage.png`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/system-tests/`.
+- Local stand-ins replace the Telegram Bot API and Gemini. The app under test ignores `.env` and its
+  other outgoing HTTP requests are blocked, so no real account, token or database is touched.
+- `test_deferred_*.py` cover UC12–UC15 code that ships although it is outside the PA5 release.
+  The report gives the coverage with and without them.
+- `--output DIR` writes somewhere else. Pytest options work too, for example `-k uc08`; such a
+  partial run reports its own, lower coverage.
+- `tests/system/features.py` lists the release features. `@scenario(...)` links a test to its
+  scenario ID, features and PA4 test cases.
+- A scenario marked `@known_defect` counts as failed: its `with specified():` block is not met yet.
+  When the defect is fixed the run fails until the marker is removed.
+- Install an emoji font (for example `fonts-noto-color-emoji`) if emojis appear as boxes in the
+  screenshots.
 
 Generate signed test data for manual API checks:
 
@@ -354,6 +501,25 @@ alembic/                    # migrations (alembic/versions/*.py)
 - **Parsing (`ExpenseParser`):** Accepts `RawExtractionResult` directly, normalizes Vietnamese currency slang (`k`, `nghìn`, `lít`, `tr`, `củ rưỡi`, `150.000đ`), validates `share_amount > 0` (BR05), and applies the deterministic remainder rule (§2.5.3: remainder `Total % N` goes to the payer if participating, otherwise the first participant sorted by `display_name` A–Z).
 - **Persistence (`ExpenseService`):** Resolves `Room` + sender membership in RAM (via eager-loaded `room.members`) and writes the `PENDING` expense + `ExpenseSplit` rows in **one `UnitOfWork`**. `Rent` and `Utilities` expenses set `review_deadline = None` for manual unanimous approval (BR02).
 - **Startup DB Warmup:** `main.py` runs `warmup_engine()` (`SELECT 1`) on startup outside `test` env to avoid first-request Neon TLS cold-pool latency.
+
+### UC10 debt reminders (SCRUM-151)
+
+`SchedulerService` sweeps every `SCHEDULER_POLL_INTERVAL_SECONDS` (default 15) while the app runs.
+
+- **Timing:** `room_members.debt_since` records when a member's balance became negative. The member
+  is reminded once after 24 h and once after 48 h of continuous debt, then not again until the debt
+  is cleared and a new one starts. The timer belongs to the member, not to one transfer, because the
+  settlement plan is recalculated from the balances. If the app was down past 48 h, one reminder is
+  sent instead of two in a row.
+- **Skipped:** settled debts, payments reported as paid (`PAID` or `UNDER_REVIEW`) and members who
+  left. This is rechecked just before each reminder.
+- **No duplicates:** the sweep locks the member's row and commits `debt_reminder_stage` before it
+  sends, so overlapping workers and restarts cannot repeat a reminder. If the notifier raises, the
+  stage is restored and the next sweep retries. `TelegramSchedulerNotifier` logs a failed group
+  message instead of raising, so that reminder is not retried. A crash between the commit and the
+  send also loses the reminder rather than sending it twice.
+- **Testing:** pass the time to `SchedulerService.tick(now=...)`, or shorten the two
+  `DEBT_REMINDER_*_MINUTES` settings.
 
 ## Database
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.exc import IntegrityError
 
-from app.db.enums import DEFAULT_CATEGORIES, MemberRole
+from app.db.enums import DEFAULT_CATEGORIES, MemberRole, MemberStatus
 from app.db.models import Category, Room, RoomMember, User
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 
@@ -76,6 +76,7 @@ class RoomService:
         telegram_user_id: int,
         display_name: str,
         username: str | None = None,
+        reactivate: bool = False,
     ) -> tuple[Room, RoomMember, bool, bool]:
         """Resolve or create room + sender inside an existing ``UnitOfWork``.
 
@@ -93,6 +94,9 @@ class RoomService:
                 if (sender.user.username, sender.user.display_name) != (username, display_name):
                     sender.user.username = username
                     sender.user.display_name = display_name
+                if reactivate and sender.status != MemberStatus.ACTIVE:
+                    sender.status = MemberStatus.ACTIVE
+                    sender.left_at = None
                 return room, sender, False, False
 
         user = await uow.rooms.get_user_by_telegram_id(telegram_user_id)
@@ -130,6 +134,9 @@ class RoomService:
                 )
             )
             room.members.append(member)
+        elif reactivate and member.status != MemberStatus.ACTIVE:
+            member.status = MemberStatus.ACTIVE
+            member.left_at = None
 
         return room, member, room_created, member_created
 
@@ -149,6 +156,7 @@ class RoomService:
                 telegram_user_id=telegram_user_id,
                 display_name=display_name,
                 username=username,
+                reactivate=True,
             )
             await uow.commit()
             return Membership(

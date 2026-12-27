@@ -1,0 +1,1967 @@
+{
+  "scenarios": [
+    {
+      "id": "BR12-S01",
+      "path": "normal",
+      "features": [],
+      "baseline": "",
+      "title": "Minh hands the Room Rep role to Lan and leaves; a member with a debt cannot.",
+      "test": "test_deferred_room_settings.py::test_transfer_and_leave",
+      "outcome": "passed",
+      "seconds": 4.86,
+      "note": "",
+      "screenshots": [
+        "BR12-S01_chat-1.jpg",
+        "BR12-S01_chat-2.jpg"
+      ]
+    },
+    {
+      "id": "BR12-S02",
+      "path": "alternative",
+      "features": [],
+      "baseline": "UC13-TC11",
+      "title": "Members leave the Telegram group: with a debt they stay listed, the role passes on, and a vote they had not joined can close.",
+      "test": "test_deferred_room_settings.py::test_member_leaves_group",
+      "outcome": "passed",
+      "seconds": 5.3,
+      "note": "",
+      "screenshots": [
+        "BR12-S02_chat-1.jpg",
+        "BR12-S02_chat-2.jpg"
+      ]
+    },
+    {
+      "id": "BR12-S03",
+      "path": "normal",
+      "features": [],
+      "baseline": "",
+      "title": "A newcomer is greeted and registered; /start, /help and /app answer in both chats.",
+      "test": "test_deferred_room_settings.py::test_new_member_and_commands",
+      "outcome": "passed",
+      "seconds": 1.65,
+      "note": "",
+      "screenshots": [
+        "BR12-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S01",
+      "path": "normal",
+      "features": [
+        "R1.1",
+        "R1.2",
+        "R2.1"
+      ],
+      "baseline": "UC01-TC02",
+      "title": "Huy previews and shares a text expense; it is Pending and no balance changes.",
+      "test": "test_uc01_log_expense.py::test_share_text_expense",
+      "outcome": "passed",
+      "seconds": 54.27,
+      "note": "",
+      "screenshots": [
+        "UC01-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S02",
+      "path": "alternative",
+      "features": [
+        "R1.3"
+      ],
+      "baseline": "",
+      "title": "Huy corrects the total by replying to the edit prompt; only the new total is shared.",
+      "test": "test_uc01_log_expense.py::test_edit_draft",
+      "outcome": "passed",
+      "seconds": 1.7,
+      "note": "",
+      "screenshots": [
+        "UC01-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S03",
+      "path": "alternative",
+      "features": [
+        "R1.4"
+      ],
+      "baseline": "UC01-TC09",
+      "title": "An discards a draft; nothing is stored and the old buttons stop working.",
+      "test": "test_uc01_log_expense.py::test_cancel_draft",
+      "outcome": "passed",
+      "seconds": 1.1,
+      "note": "",
+      "screenshots": [
+        "UC01-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S04",
+      "path": "alternative",
+      "features": [
+        "R1.5",
+        "R4.3"
+      ],
+      "baseline": "UC01-TC11, UC06-TC11",
+      "title": "Huy turns auto-confirmation off for one expense; it is shared without a deadline.",
+      "test": "test_uc01_log_expense.py::test_turn_off_auto_confirmation",
+      "outcome": "passed",
+      "seconds": 1.33,
+      "note": "",
+      "screenshots": [
+        "UC01-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S05",
+      "path": "alternative",
+      "features": [
+        "R1.2"
+      ],
+      "baseline": "UC01-TC12",
+      "title": "In a room without an adopted window the expense needs everyone's approval.",
+      "test": "test_uc01_log_expense.py::test_room_without_window",
+      "outcome": "passed",
+      "seconds": 1.34,
+      "note": "",
+      "screenshots": [
+        "UC01-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S06",
+      "path": "error",
+      "features": [
+        "R1.6"
+      ],
+      "baseline": "",
+      "title": "An entry without an amount, an empty /new and /new in a private chat store nothing.",
+      "test": "test_uc01_log_expense.py::test_refused_entries",
+      "outcome": "passed",
+      "seconds": 1.49,
+      "note": "",
+      "screenshots": [
+        "UC01-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S07",
+      "path": "error",
+      "features": [
+        "R1.6"
+      ],
+      "baseline": "",
+      "title": "Lan cannot share, edit or cancel Huy's draft.",
+      "test": "test_uc01_log_expense.py::test_draft_belongs_to_creator",
+      "outcome": "passed",
+      "seconds": 3.06,
+      "note": "",
+      "screenshots": [
+        "UC01-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC01-S08",
+      "path": "normal",
+      "features": [
+        "R1.7"
+      ],
+      "baseline": "",
+      "title": "Lan records an equal-split expense with the Mini App form.",
+      "test": "test_uc01_log_expense.py::test_record_from_mini_app",
+      "outcome": "passed",
+      "seconds": 4.43,
+      "note": "",
+      "screenshots": [
+        "UC01-S08_app-1-Lan.jpg",
+        "UC01-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S01",
+      "path": "normal",
+      "features": [
+        "S1.1",
+        "S1.5"
+      ],
+      "baseline": "UC03a-TC01, UC01-TC04",
+      "title": "Huy sends a clear receipt, checks the values read and shares it for manual approval.",
+      "test": "test_uc03a_read_image.py::test_read_clear_receipt",
+      "outcome": "passed",
+      "seconds": 3.16,
+      "note": "",
+      "screenshots": [
+        "UC03a-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S02",
+      "path": "alternative",
+      "features": [
+        "S1.2"
+      ],
+      "baseline": "UC03a-TC06",
+      "title": "The scanner reads 248,000; Huy sees the photo and corrects the total to 245,000.",
+      "test": "test_uc03a_read_image.py::test_correct_reading_in_mini_app",
+      "outcome": "passed",
+      "seconds": 3.15,
+      "note": "",
+      "screenshots": [
+        "UC03a-S02_app-1-Huy.jpg",
+        "UC03a-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S03",
+      "path": "alternative",
+      "features": [
+        "S1.3"
+      ],
+      "baseline": "UC03a-TC04",
+      "title": "A blurred photo is refused without using a scan; the clear photo then works.",
+      "test": "test_uc03a_read_image.py::test_retry_unreadable_photo",
+      "outcome": "passed",
+      "seconds": 1.9,
+      "note": "",
+      "screenshots": [
+        "UC03a-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S04",
+      "path": "error",
+      "features": [
+        "S1.3"
+      ],
+      "baseline": "UC03a-TC07",
+      "title": "A landscape photo and a meter photo create no expense.",
+      "test": "test_uc03a_read_image.py::test_photo_is_not_a_receipt",
+      "outcome": "passed",
+      "seconds": 1.73,
+      "note": "",
+      "screenshots": [
+        "UC03a-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S05",
+      "path": "alternative",
+      "features": [
+        "S1.4"
+      ],
+      "baseline": "UC03a-TC05",
+      "title": "The total line is torn off; Lan answers with 152k and the draft is completed.",
+      "test": "test_uc03a_read_image.py::test_enter_missing_total",
+      "outcome": "passed",
+      "seconds": 2.3,
+      "note": "",
+      "screenshots": [
+        "UC03a-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S06",
+      "path": "boundary",
+      "features": [
+        "S1.6"
+      ],
+      "baseline": "UC01-TC05, UC01-TC06",
+      "title": "The tenth scan of the month works; the eleventh is refused and text entry still works.",
+      "test": "test_uc03a_read_image.py::test_free_scan_allowance",
+      "outcome": "passed",
+      "seconds": 2.04,
+      "note": "",
+      "screenshots": [
+        "UC03a-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S07",
+      "path": "alternative",
+      "features": [
+        "S1.7"
+      ],
+      "baseline": "UC01-TC07",
+      "title": "A Pro room reads a receipt although no free scan is left.",
+      "test": "test_uc03a_read_image.py::test_pro_room_has_no_scan_limit",
+      "outcome": "passed",
+      "seconds": 1.62,
+      "note": "",
+      "screenshots": [
+        "UC03a-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S08",
+      "path": "error",
+      "features": [
+        "S1.8"
+      ],
+      "baseline": "",
+      "title": "Gemini answers 503; the local OCR engine reads the same total from the photo.",
+      "test": "test_uc03a_read_image.py::test_gemini_unavailable",
+      "outcome": "passed",
+      "seconds": 10.56,
+      "note": "",
+      "screenshots": [
+        "UC03a-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S09",
+      "path": "boundary",
+      "features": [
+        "S1.3"
+      ],
+      "baseline": "",
+      "title": "After five unreadable photos in an hour the sixth is refused before it is read.",
+      "test": "test_uc03a_read_image.py::test_unreadable_photo_limit",
+      "outcome": "passed",
+      "seconds": 2.82,
+      "note": "",
+      "screenshots": [
+        "UC03a-S09_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03a-S10",
+      "path": "alternative",
+      "features": [
+        "R1.4"
+      ],
+      "baseline": "",
+      "title": "Huy discards one receipt draft in the group and another in the Mini App.",
+      "test": "test_uc03a_read_image.py::test_discard_receipt_draft",
+      "outcome": "passed",
+      "seconds": 3.31,
+      "note": "",
+      "screenshots": [
+        "UC03a-S10_app-1-Huy.jpg",
+        "UC03a-S10_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S01",
+      "path": "boundary",
+      "features": [
+        "R2.1"
+      ],
+      "baseline": "UC03b-TC02",
+      "title": "100,000 VND among three people: the payer Huy takes the odd 1 VND.",
+      "test": "test_uc03b_interpret_split.py::test_remainder_goes_to_payer",
+      "outcome": "passed",
+      "seconds": 1.21,
+      "note": "",
+      "screenshots": [
+        "UC03b-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S02",
+      "path": "boundary",
+      "features": [
+        "S12.1"
+      ],
+      "baseline": "UC03b-TC03",
+      "title": "101 VND for Zed then An, paid by Minh: Zed takes the odd 1 VND and the order is kept.",
+      "test": "test_uc03b_interpret_split.py::test_remainder_without_payer",
+      "outcome": "passed",
+      "seconds": 1.24,
+      "note": "",
+      "screenshots": [
+        "UC03b-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S03",
+      "path": "normal",
+      "features": [
+        "R2.2"
+      ],
+      "baseline": "UC03b-TC10",
+      "title": "Huy writes everyone's exact share in the message.",
+      "test": "test_uc03b_interpret_split.py::test_exact_amounts",
+      "outcome": "passed",
+      "seconds": 1.68,
+      "note": "",
+      "screenshots": [
+        "UC03b-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S04",
+      "path": "boundary",
+      "features": [
+        "R2.3"
+      ],
+      "baseline": "UC03b-TC11, UC03b-TC12",
+      "title": "Shares that are 1 VND short, or zero, are refused; a matching split is accepted.",
+      "test": "test_uc03b_interpret_split.py::test_shares_must_match_total",
+      "outcome": "passed",
+      "seconds": 1.75,
+      "note": "",
+      "screenshots": [
+        "UC03b-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S05",
+      "path": "normal",
+      "features": [
+        "R2.4"
+      ],
+      "baseline": "UC03b-TC04",
+      "title": "Common Vietnamese ways to write an amount give the right total.",
+      "test": "test_uc03b_interpret_split.py::test_amount_formats",
+      "outcome": "passed",
+      "seconds": 2.11,
+      "note": "",
+      "screenshots": [
+        "UC03b-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S06",
+      "path": "alternative",
+      "features": [
+        "R2.5",
+        "R4.3"
+      ],
+      "baseline": "UC03b-TC07",
+      "title": "Known words map to a category, others to Other; utilities need manual approval.",
+      "test": "test_uc03b_interpret_split.py::test_categories",
+      "outcome": "passed",
+      "seconds": 2.14,
+      "note": "",
+      "screenshots": [
+        "UC03b-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S07",
+      "path": "error",
+      "features": [
+        "R2.6"
+      ],
+      "baseline": "UC03b-TC09",
+      "title": "An unknown participant and another member as payer are refused with an explanation.",
+      "test": "test_uc03b_interpret_split.py::test_unknown_people",
+      "outcome": "passed",
+      "seconds": 1.54,
+      "note": "",
+      "screenshots": [
+        "UC03b-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S08",
+      "path": "alternative",
+      "features": [
+        "R2.7"
+      ],
+      "baseline": "",
+      "title": "Gemini interprets a free-form message; when it fails the built-in parser takes over.",
+      "test": "test_uc03b_interpret_split.py::test_gemini_and_fallback",
+      "outcome": "passed",
+      "seconds": 1.56,
+      "note": "",
+      "screenshots": [
+        "UC03b-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S09",
+      "path": "boundary",
+      "features": [
+        "R2.8",
+        "R2.3"
+      ],
+      "baseline": "UC03b-TC13, UC03b-TC14",
+      "title": "50% + 30% + 19% is refused with the missing 1%; with 20% the shares are accepted.",
+      "test": "test_uc03b_interpret_split.py::test_percentages",
+      "outcome": "passed",
+      "seconds": 3.1,
+      "note": "",
+      "screenshots": [
+        "UC03b-S09_app-1-Huy.jpg",
+        "UC03b-S09_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S10",
+      "path": "boundary",
+      "features": [
+        "R2.8"
+      ],
+      "baseline": "UC03b-TC15",
+      "title": "50% each of 10,001 VND: the payer Huy takes the odd 1 VND (BR05).",
+      "test": "test_uc03b_interpret_split.py::test_percentage_remainder",
+      "outcome": "known defect",
+      "seconds": 2.58,
+      "note": "SYS-DEF-01: Percentage shares round half up, so the payer loses the remainder",
+      "screenshots": [
+        "UC03b-S10_app-1-Huy.jpg",
+        "UC03b-S10_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC03b-S11",
+      "path": "alternative",
+      "features": [
+        "R2.2"
+      ],
+      "baseline": "UC03b-TC10",
+      "title": "Huy switches an equal split to exact amounts; the form accepts only a matching total.",
+      "test": "test_uc03b_interpret_split.py::test_exact_amounts_in_mini_app",
+      "outcome": "passed",
+      "seconds": 2.67,
+      "note": "",
+      "screenshots": [
+        "UC03b-S11_app-1-Huy.jpg",
+        "UC03b-S11_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S01",
+      "path": "normal",
+      "features": [
+        "S5.1",
+        "S5.2"
+      ],
+      "baseline": "UC04-TC01, UC03a-TC02",
+      "title": "Minh photographs the meter at 1,380 kWh; 130 kWh at 5,000 is shared as 650,000.",
+      "test": "test_uc04_bills.py::test_electricity_bill_from_meter_photo",
+      "outcome": "passed",
+      "seconds": 1.49,
+      "note": "",
+      "screenshots": [
+        "UC04-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S02",
+      "path": "alternative",
+      "features": [
+        "S5.1",
+        "S5.3"
+      ],
+      "baseline": "UC04-TC03, UC04-TC04",
+      "title": "The first bill needs a previous reading and a tariff; the next month reuses the tariff.",
+      "test": "test_uc04_bills.py::test_first_water_bill",
+      "outcome": "passed",
+      "seconds": 9.5,
+      "note": "",
+      "screenshots": [
+        "UC04-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S03",
+      "path": "boundary",
+      "features": [
+        "S5.4"
+      ],
+      "baseline": "UC04-TC05",
+      "title": "1,249 after 1,250 is blocked with both readings; 1,380 is accepted.",
+      "test": "test_uc04_bills.py::test_reading_below_previous",
+      "outcome": "passed",
+      "seconds": 1.26,
+      "note": "",
+      "screenshots": [
+        "UC04-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S04",
+      "path": "error",
+      "features": [
+        "S5.5"
+      ],
+      "baseline": "UC04-TC06",
+      "title": "A second October electricity bill is refused before a scan is used; water is allowed.",
+      "test": "test_uc04_bills.py::test_duplicate_period",
+      "outcome": "passed",
+      "seconds": 1.85,
+      "note": "",
+      "screenshots": [
+        "UC04-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S05",
+      "path": "normal",
+      "features": [
+        "S5.7"
+      ],
+      "baseline": "UC04-TC10",
+      "title": "After everyone agreed to October, November starts from its reading.",
+      "test": "test_uc04_bills.py::test_reading_carried_over",
+      "outcome": "passed",
+      "seconds": 3.3,
+      "note": "",
+      "screenshots": [
+        "UC04-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S06",
+      "path": "error",
+      "features": [
+        "S5.6"
+      ],
+      "baseline": "UC04-TC09",
+      "title": "Lan, who is not the Room Rep, sees no invoice form and the server refuses her invoice.",
+      "test": "test_uc04_bills.py::test_invoice_is_for_room_rep",
+      "outcome": "passed",
+      "seconds": 2.66,
+      "note": "",
+      "screenshots": [
+        "UC04-S06_app-1-Lan.jpg",
+        "UC04-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S07",
+      "path": "error",
+      "features": [
+        "S5.6"
+      ],
+      "baseline": "UC04-TC09",
+      "title": "The server refuses a meter bill from Lan, who is not the Room Rep.",
+      "test": "test_uc04_bills.py::test_meter_bill_is_for_room_rep",
+      "outcome": "known defect",
+      "seconds": 1.47,
+      "note": "SYS-DEF-02: Any member can scan meters, record meter bills and change tariffs",
+      "screenshots": [
+        "UC04-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S08",
+      "path": "normal",
+      "features": [
+        "S6.1",
+        "S6.2",
+        "S6.4"
+      ],
+      "baseline": "UC04-TC02",
+      "title": "Minh itemises an invoice, fixes a wrong printed total and shares a Pending rent expense.",
+      "test": "test_uc04_bills.py::test_landlord_invoice",
+      "outcome": "passed",
+      "seconds": 4.96,
+      "note": "",
+      "screenshots": [
+        "UC04-S08_app-1-Minh.jpg",
+        "UC04-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S09",
+      "path": "alternative",
+      "features": [
+        "S6.3",
+        "S1.1"
+      ],
+      "baseline": "UC03a-TC03",
+      "title": "Reading the invoice photo prefills the form for Minh to check.",
+      "test": "test_uc04_bills.py::test_invoice_from_photo",
+      "outcome": "passed",
+      "seconds": 3.37,
+      "note": "",
+      "screenshots": [
+        "UC04-S09_app-1-Minh.jpg",
+        "UC04-S09_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S10",
+      "path": "boundary",
+      "features": [
+        "S6.5"
+      ],
+      "baseline": "UC04-TC07, UC04-TC08",
+      "title": "Without An, 650,000 splits as 216,668 for the payer Minh and 216,666 for the others.",
+      "test": "test_uc04_bills.py::test_bill_split_changes",
+      "outcome": "passed",
+      "seconds": 3.42,
+      "note": "",
+      "screenshots": [
+        "UC04-S10_app-1-Minh.jpg",
+        "UC04-S10_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC04-S11",
+      "path": "error",
+      "features": [
+        "S5.5"
+      ],
+      "baseline": "",
+      "title": "The Room Rep cannot share two landlord invoices for one month.",
+      "test": "test_uc04_bills.py::test_duplicate_invoice_period",
+      "outcome": "passed",
+      "seconds": 0.87,
+      "note": "",
+      "screenshots": [
+        "UC04-S11_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S01",
+      "path": "normal",
+      "features": [
+        "R3.1",
+        "R3.6"
+      ],
+      "baseline": "UC05-TC01, UC05-TC02, UC05-TC03",
+      "title": "Lan and Minh agree in the Mini App; the last agreement posts the balances once.",
+      "test": "test_uc05_review.py::test_everyone_agrees",
+      "outcome": "passed",
+      "seconds": 3.19,
+      "note": "",
+      "screenshots": [
+        "UC05-S01_app-1-Lan.jpg",
+        "UC05-S01_app-2-Minh.jpg",
+        "UC05-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S02",
+      "path": "alternative",
+      "features": [
+        "R3.2",
+        "R3.8"
+      ],
+      "baseline": "UC05-TC04, UC05-TC05",
+      "title": "Lan rejects with her own words; the expense is Disputed and the others are told.",
+      "test": "test_uc05_review.py::test_reject_with_reason",
+      "outcome": "passed",
+      "seconds": 2.19,
+      "note": "",
+      "screenshots": [
+        "UC05-S02_app-1-Lan.jpg",
+        "UC05-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S03",
+      "path": "error",
+      "features": [
+        "R3.2"
+      ],
+      "baseline": "UC05-TC15",
+      "title": "A rejection without a reason, or \"other\" without a note, is not accepted.",
+      "test": "test_uc05_review.py::test_reject_needs_reason",
+      "outcome": "passed",
+      "seconds": 2.66,
+      "note": "",
+      "screenshots": [
+        "UC05-S03_app-1-Minh.jpg",
+        "UC05-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S04",
+      "path": "alternative",
+      "features": [
+        "R3.4"
+      ],
+      "baseline": "UC05-TC13, UC05-TC11",
+      "title": "After Lan agreed, Huy changes the total; her vote is cleared and a new card replaces the old one.",
+      "test": "test_uc05_review.py::test_creator_edits",
+      "outcome": "passed",
+      "seconds": 3.03,
+      "note": "",
+      "screenshots": [
+        "UC05-S04_app-1-Huy.jpg",
+        "UC05-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S05",
+      "path": "alternative",
+      "features": [
+        "R3.5"
+      ],
+      "baseline": "UC05-TC07",
+      "title": "Huy confirms the cancellation; the card closes and balances stay at zero.",
+      "test": "test_uc05_review.py::test_creator_cancels",
+      "outcome": "passed",
+      "seconds": 2.06,
+      "note": "",
+      "screenshots": [
+        "UC05-S05_app-1-Huy.jpg",
+        "UC05-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S06",
+      "path": "error",
+      "features": [
+        "R3.6"
+      ],
+      "baseline": "UC05-TC06, UC05-TC08, UC05-TC12, UC05-TC14",
+      "title": "The creator, a participant and an uninvolved member see and may do different things.",
+      "test": "test_uc05_review.py::test_actions_follow_role",
+      "outcome": "passed",
+      "seconds": 3.4,
+      "note": "",
+      "screenshots": [
+        "UC05-S06_app-1-Huy.jpg",
+        "UC05-S06_app-2-Lan.jpg",
+        "UC05-S06_app-3-An.jpg",
+        "UC05-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S07",
+      "path": "error",
+      "features": [
+        "R3.7"
+      ],
+      "baseline": "UC05-TC19, UC05-TC20, UC05-TC09",
+      "title": "Lan uses the link of the first version after an edit, and later a confirmed expense.",
+      "test": "test_uc05_review.py::test_outdated_card",
+      "outcome": "passed",
+      "seconds": 4.48,
+      "note": "",
+      "screenshots": [
+        "UC05-S07_app-1-Lan.jpg",
+        "UC05-S07_app-2-Minh.jpg",
+        "UC05-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S08",
+      "path": "alternative",
+      "features": [
+        "R3.3"
+      ],
+      "baseline": "UC05-TC10, UC05-TC21",
+      "title": "Lan adds a reason to the expense Minh rejected; Huy sees both before editing.",
+      "test": "test_uc05_review.py::test_add_reason",
+      "outcome": "passed",
+      "seconds": 3.23,
+      "note": "",
+      "screenshots": [
+        "UC05-S08_app-1-Lan.jpg",
+        "UC05-S08_app-2-Huy.jpg",
+        "UC05-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S09",
+      "path": "alternative",
+      "features": [
+        "R3.4",
+        "R3.8"
+      ],
+      "baseline": "UC05-TC18, UC05-TC16",
+      "title": "Huy replaces Minh with An and moves the expense to Rent; both are told, and the new version has no deadline.",
+      "test": "test_uc05_review.py::test_participants_change",
+      "outcome": "passed",
+      "seconds": 1.86,
+      "note": "",
+      "screenshots": [
+        "UC05-S09_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC05-S10",
+      "path": "alternative",
+      "features": [
+        "R3.9"
+      ],
+      "baseline": "UC05-TC22",
+      "title": "Three days after a rejection the creator is reminded; the expense stays Disputed.",
+      "test": "test_uc05_review.py::test_dispute_reminder",
+      "outcome": "passed",
+      "seconds": 2.12,
+      "note": "",
+      "screenshots": [
+        "UC05-S10_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S01",
+      "path": "normal",
+      "features": [
+        "R4.1",
+        "R4.2",
+        "R4.7"
+      ],
+      "baseline": "UC06-TC01, UC06-TC02",
+      "title": "The overdue expense is confirmed and posted once; one that is due later stays Pending.",
+      "test": "test_uc06_auto_confirm.py::test_confirms_at_deadline",
+      "outcome": "passed",
+      "seconds": 9.03,
+      "note": "",
+      "screenshots": [
+        "UC06-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S02",
+      "path": "alternative",
+      "features": [
+        "R4.2"
+      ],
+      "baseline": "UC06-TC03, UC06-TC04, UC06-TC06",
+      "title": "Disputed, cancelled and already confirmed expenses are not auto-confirmed.",
+      "test": "test_uc06_auto_confirm.py::test_closed_expenses_are_skipped",
+      "outcome": "passed",
+      "seconds": 4.73,
+      "note": "",
+      "screenshots": [
+        "UC06-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S03",
+      "path": "alternative",
+      "features": [
+        "R4.3"
+      ],
+      "baseline": "UC06-TC11",
+      "title": "A utility expense and one with auto-confirmation off stay Pending after two months.",
+      "test": "test_uc06_auto_confirm.py::test_manual_approval_never_expires",
+      "outcome": "passed",
+      "seconds": 3.38,
+      "note": "",
+      "screenshots": [
+        "UC06-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S04",
+      "path": "alternative",
+      "features": [
+        "R4.4"
+      ],
+      "baseline": "UC06-TC05, UC06-TC12, UC05-TC17",
+      "title": "An edit gives a full new deadline with the window of sharing, not the room's new one.",
+      "test": "test_uc06_auto_confirm.py::test_edit_restarts_deadline",
+      "outcome": "passed",
+      "seconds": 2.28,
+      "note": "",
+      "screenshots": [
+        "UC06-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S05",
+      "path": "normal",
+      "features": [
+        "R4.5"
+      ],
+      "baseline": "UC06-TC09",
+      "title": "One day before the deadline only Minh, who has not responded, is reminded, once.",
+      "test": "test_uc06_auto_confirm.py::test_deadline_reminder",
+      "outcome": "passed",
+      "seconds": 6.9,
+      "note": "",
+      "screenshots": [
+        "UC06-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S06",
+      "path": "boundary",
+      "features": [
+        "R4.5"
+      ],
+      "baseline": "UC06-TC10",
+      "title": "With the minimum window of one day no reminder is sent before the deadline.",
+      "test": "test_uc06_auto_confirm.py::test_no_reminder_for_shortest_window",
+      "outcome": "passed",
+      "seconds": 3.32,
+      "note": "",
+      "screenshots": [
+        "UC06-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S07",
+      "path": "error",
+      "features": [
+        "R4.1",
+        "R3.7"
+      ],
+      "baseline": "",
+      "title": "The app is down at the deadline; after a restart the expense counts from the deadline and a late vote is refused.",
+      "test": "test_uc06_auto_confirm.py::test_deadline_passes_while_offline",
+      "outcome": "passed",
+      "seconds": 47.81,
+      "note": "",
+      "screenshots": [
+        "UC06-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S08",
+      "path": "alternative",
+      "features": [
+        "R4.6"
+      ],
+      "baseline": "",
+      "title": "With the scheduler held, Lan's visit alone confirms the overdue expense, exactly once.",
+      "test": "test_uc06_auto_confirm.py::test_interaction_confirms_overdue_expense",
+      "outcome": "passed",
+      "seconds": 6.09,
+      "note": "",
+      "screenshots": [
+        "UC06-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC06-S09",
+      "path": "alternative",
+      "features": [
+        "R4.7"
+      ],
+      "baseline": "",
+      "title": "The expense confirmed by Lan's visit still gets the group notice (UC06 step 5).",
+      "test": "test_uc06_auto_confirm.py::test_notice_after_interaction",
+      "outcome": "known defect",
+      "seconds": 22.23,
+      "note": "SYS-DEF-03: No notice is posted when a member's action confirms the expense",
+      "screenshots": [
+        "UC06-S09_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S01",
+      "path": "normal",
+      "features": [
+        "R5.1",
+        "S2.1"
+      ],
+      "baseline": "UC07-TC01, UC07-TC02",
+      "title": "/debts, /balance, the API and the Mini App agree on the balances and transfers.",
+      "test": "test_uc07_simplify_debts.py::test_settlement_plan",
+      "outcome": "passed",
+      "seconds": 4.68,
+      "note": "",
+      "screenshots": [
+        "UC07-S01_app-1-Minh.jpg",
+        "UC07-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S02",
+      "path": "boundary",
+      "features": [
+        "R5.2"
+      ],
+      "baseline": "",
+      "title": "Balances where matching the largest debts first needs four transfers settle in three.",
+      "test": "test_uc07_simplify_debts.py::test_minimum_transfers",
+      "outcome": "passed",
+      "seconds": 3.18,
+      "note": "",
+      "screenshots": [
+        "UC07-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S03",
+      "path": "boundary",
+      "features": [
+        "R5.3"
+      ],
+      "baseline": "UC07-TC03",
+      "title": "Minh, Lan and Huy each paid 100,000 for the next one, so nobody owes anything.",
+      "test": "test_uc07_simplify_debts.py::test_circular_debts_cancel_out",
+      "outcome": "passed",
+      "seconds": 3.6,
+      "note": "",
+      "screenshots": [
+        "UC07-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S04",
+      "path": "alternative",
+      "features": [
+        "S2.1"
+      ],
+      "baseline": "UC07-TC04",
+      "title": "Lan has nothing to pay and sees what she will receive.",
+      "test": "test_uc07_simplify_debts.py::test_member_who_owes_nothing",
+      "outcome": "passed",
+      "seconds": 3.91,
+      "note": "",
+      "screenshots": [
+        "UC07-S04_app-1-Lan.jpg",
+        "UC07-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S05",
+      "path": "alternative",
+      "features": [
+        "R5.4"
+      ],
+      "baseline": "UC07-TC06",
+      "title": "A Pending expense does not change the plan, which says that one is missing.",
+      "test": "test_uc07_simplify_debts.py::test_unconfirmed_expense_is_left_out",
+      "outcome": "passed",
+      "seconds": 3.97,
+      "note": "",
+      "screenshots": [
+        "UC07-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S06",
+      "path": "alternative",
+      "features": [
+        "S2.3"
+      ],
+      "baseline": "UC07-TC05, UC07-TC07",
+      "title": "A reported payment is listed as waiting; once confirmed only the other debt is left.",
+      "test": "test_uc07_simplify_debts.py::test_plan_after_settlement",
+      "outcome": "passed",
+      "seconds": 5.06,
+      "note": "",
+      "screenshots": [
+        "UC07-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC07-S07",
+      "path": "alternative",
+      "features": [
+        "S2.2"
+      ],
+      "baseline": "",
+      "title": "The payment link opens the balance tab with the chosen transfer marked.",
+      "test": "test_uc07_simplify_debts.py::test_open_debt_from_link",
+      "outcome": "passed",
+      "seconds": 4.23,
+      "note": "",
+      "screenshots": [
+        "UC07-S07_app-1-Minh.jpg",
+        "UC07-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S01",
+      "path": "normal",
+      "features": [
+        "S3.1",
+        "S3.3"
+      ],
+      "baseline": "UC08-TC03",
+      "title": "Reporting changes no balance; Lan's confirmation settles the debt exactly once.",
+      "test": "test_uc08_settle.py::test_pay_and_confirm",
+      "outcome": "passed",
+      "seconds": 4.63,
+      "note": "",
+      "screenshots": [
+        "UC08-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S02",
+      "path": "alternative",
+      "features": [
+        "S3.2"
+      ],
+      "baseline": "",
+      "title": "Minh attaches a screenshot. Lan can open it; someone outside the room cannot.",
+      "test": "test_uc08_settle.py::test_payment_screenshot",
+      "outcome": "passed",
+      "seconds": 4.77,
+      "note": "",
+      "screenshots": [
+        "UC08-S02_chat-1.jpg",
+        "UC08-S02_chat-2.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S03",
+      "path": "error",
+      "features": [
+        "S3.2"
+      ],
+      "baseline": "",
+      "title": "A text file is refused and the payment is still waiting to be paid.",
+      "test": "test_uc08_settle.py::test_screenshot_is_not_an_image",
+      "outcome": "passed",
+      "seconds": 4.0,
+      "note": "",
+      "screenshots": [
+        "UC08-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S04",
+      "path": "error",
+      "features": [
+        "S3.3",
+        "S3.1"
+      ],
+      "baseline": "",
+      "title": "Only Minh can report the payment and only Lan can confirm it, after it was reported.",
+      "test": "test_uc08_settle.py::test_only_the_right_party_acts",
+      "outcome": "passed",
+      "seconds": 4.68,
+      "note": "",
+      "screenshots": [
+        "UC08-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S05",
+      "path": "alternative",
+      "features": [
+        "S3.4"
+      ],
+      "baseline": "UC08-TC06",
+      "title": "Lan has not received the money; Minh sends the bank reference and Lan then confirms.",
+      "test": "test_uc08_settle.py::test_not_received",
+      "outcome": "passed",
+      "seconds": 5.52,
+      "note": "",
+      "screenshots": [
+        "UC08-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S06",
+      "path": "alternative",
+      "features": [
+        "S3.5"
+      ],
+      "baseline": "UC08-TC04",
+      "title": "Lan cannot cancel Minh's payment; Minh can, and the debt stays.",
+      "test": "test_uc08_settle.py::test_cancel_payment",
+      "outcome": "passed",
+      "seconds": 4.62,
+      "note": "",
+      "screenshots": [
+        "UC08-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S07",
+      "path": "boundary",
+      "features": [
+        "S3.6"
+      ],
+      "baseline": "UC08-TC07",
+      "title": "Lan is reminded 24 hours after the report, not a minute earlier, and only once.",
+      "test": "test_uc08_settle.py::test_confirmation_reminder",
+      "outcome": "passed",
+      "seconds": 11.01,
+      "note": "",
+      "screenshots": [
+        "UC08-S07_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S08",
+      "path": "normal",
+      "features": [
+        "S3.7"
+      ],
+      "baseline": "UC08-TC02",
+      "title": "Lan is told that Minh reported the payment (UC08 step 5).",
+      "test": "test_uc08_settle.py::test_status_change_notices",
+      "outcome": "known defect",
+      "seconds": 24.04,
+      "note": "SYS-DEF-04: Payment status changes send no Telegram message",
+      "screenshots": [
+        "UC08-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC08-S09",
+      "path": "error",
+      "features": [
+        "S3.3"
+      ],
+      "baseline": "",
+      "title": "Minh reports two payments for the same 200,000 debt; only one can settle it.",
+      "test": "test_uc08_settle.py::test_debt_is_settled_once",
+      "outcome": "known defect",
+      "seconds": 6.91,
+      "note": "SYS-DEF-06: One debt can be paid and settled several times",
+      "screenshots": [
+        "UC08-S09_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC09-S01",
+      "path": "normal",
+      "features": [
+        "S4.1",
+        "S4.2"
+      ],
+      "baseline": "UC09-TC01, UC09-TC03",
+      "title": "The QR image decodes to Lan's Vietcombank account, 200,000 VND and the reference.",
+      "test": "test_uc09_vietqr.py::test_qr_code",
+      "outcome": "passed",
+      "seconds": 4.77,
+      "note": "",
+      "screenshots": [
+        "UC09-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC09-S02",
+      "path": "boundary",
+      "features": [
+        "S4.1"
+      ],
+      "baseline": "UC09-TC04",
+      "title": "Debts of 216,666 and 1 VND are encoded unrounded; zero and 14 digits are refused.",
+      "test": "test_uc09_vietqr.py::test_exact_amounts",
+      "outcome": "passed",
+      "seconds": 4.3,
+      "note": "",
+      "screenshots": [
+        "UC09-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC09-S03",
+      "path": "error",
+      "features": [
+        "S4.3"
+      ],
+      "baseline": "UC09-TC05",
+      "title": "An gets no QR code because Huy has no bank account; the debt stays.",
+      "test": "test_uc09_vietqr.py::test_recipient_without_bank_account",
+      "outcome": "passed",
+      "seconds": 7.08,
+      "note": "",
+      "screenshots": [
+        "UC09-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC09-S04",
+      "path": "alternative",
+      "features": [
+        "S4.4"
+      ],
+      "baseline": "UC09-TC06",
+      "title": "Minh reports wrong details; the code is withdrawn and the next one uses the new account.",
+      "test": "test_uc09_vietqr.py::test_wrong_bank_details",
+      "outcome": "passed",
+      "seconds": 8.0,
+      "note": "",
+      "screenshots": [
+        "UC09-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC09-S05",
+      "path": "alternative",
+      "features": [
+        "S4.5"
+      ],
+      "baseline": "",
+      "title": "Lan adds two accounts, switches the default and removes one; Huy cannot touch them.",
+      "test": "test_uc09_vietqr.py::test_manage_bank_accounts",
+      "outcome": "passed",
+      "seconds": 1.27,
+      "note": "",
+      "screenshots": [
+        "UC09-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC09-S06",
+      "path": "error",
+      "features": [
+        "S4.5"
+      ],
+      "baseline": "",
+      "title": "An unknown bank, a five-digit number and an empty name are refused.",
+      "test": "test_uc09_vietqr.py::test_invalid_bank_account",
+      "outcome": "passed",
+      "seconds": 0.93,
+      "note": "",
+      "screenshots": [
+        "UC09-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC10-S01",
+      "path": "normal",
+      "features": [
+        "S7.1",
+        "S8.1",
+        "S2.2"
+      ],
+      "baseline": "",
+      "title": "After 24 hours Minh gets a private reminder whose Pay button marks the transfer.",
+      "test": "test_uc10_remind.py::test_first_reminder",
+      "outcome": "passed",
+      "seconds": 6.17,
+      "note": "",
+      "screenshots": [
+        "UC10-S01_app-1-Minh.jpg",
+        "UC10-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC10-S02",
+      "path": "boundary",
+      "features": [
+        "S7.1",
+        "S7.2"
+      ],
+      "baseline": "UC10-TC02, UC10-TC03",
+      "title": "Nothing at 23:59, one reminder at 24:00, a second and last one at 48:00.",
+      "test": "test_uc10_remind.py::test_reminder_times",
+      "outcome": "passed",
+      "seconds": 16.54,
+      "note": "",
+      "screenshots": [
+        "UC10-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC10-S03",
+      "path": "alternative",
+      "features": [
+        "S7.3"
+      ],
+      "baseline": "UC10-TC05",
+      "title": "Minh reported the payment, so only An is reminded.",
+      "test": "test_uc10_remind.py::test_no_reminder_after_report",
+      "outcome": "passed",
+      "seconds": 10.17,
+      "note": "",
+      "screenshots": [
+        "UC10-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC10-S04",
+      "path": "alternative",
+      "features": [
+        "S7.3"
+      ],
+      "baseline": "UC10-TC04",
+      "title": "The debt is settled after the first reminder; no second one follows.",
+      "test": "test_uc10_remind.py::test_no_second_reminder_after_settlement",
+      "outcome": "passed",
+      "seconds": 8.43,
+      "note": "",
+      "screenshots": [
+        "UC10-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC10-S05",
+      "path": "alternative",
+      "features": [
+        "S8.1"
+      ],
+      "baseline": "",
+      "title": "Minh never started the bot, so the reminder mentions Minh in the group.",
+      "test": "test_uc10_remind.py::test_reminder_falls_back_to_group",
+      "outcome": "passed",
+      "seconds": 4.96,
+      "note": "",
+      "screenshots": [
+        "UC10-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC10-S06",
+      "path": "alternative",
+      "features": [
+        "S8.3"
+      ],
+      "baseline": "",
+      "title": "Huy has no bank account, so An's reminder links to the room balance instead.",
+      "test": "test_uc10_remind.py::test_recipient_without_bank_account",
+      "outcome": "passed",
+      "seconds": 6.34,
+      "note": "",
+      "screenshots": [
+        "UC10-S06_app-1-An.jpg",
+        "UC10-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S01",
+      "path": "normal",
+      "features": [
+        "R6.1",
+        "S10.1",
+        "S11.1",
+        "S11.2",
+        "S9.1"
+      ],
+      "baseline": "UC11-TC01",
+      "title": "Minh sees the period total, the net balance, who owes whom and spending by category.",
+      "test": "test_uc11_dashboard.py::test_dashboard",
+      "outcome": "passed",
+      "seconds": 5.75,
+      "note": "",
+      "screenshots": [
+        "UC11-S01_app-1-Minh.jpg",
+        "UC11-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S02",
+      "path": "alternative",
+      "features": [
+        "S10.2"
+      ],
+      "baseline": "UC11-TC04",
+      "title": "The history shows status and own share, and each filter narrows it.",
+      "test": "test_uc11_dashboard.py::test_history_filters",
+      "outcome": "passed",
+      "seconds": 6.7,
+      "note": "",
+      "screenshots": [
+        "UC11-S02_app-1-Minh.jpg",
+        "UC11-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S03",
+      "path": "alternative",
+      "features": [
+        "S10.3"
+      ],
+      "baseline": "UC11-TC06, UC11-TC08",
+      "title": "Lan opens a Pending expense from the history and continues to its review screen.",
+      "test": "test_uc11_dashboard.py::test_review_from_history",
+      "outcome": "passed",
+      "seconds": 4.08,
+      "note": "",
+      "screenshots": [
+        "UC11-S03_app-1-Lan.jpg",
+        "UC11-S03_app-2-Lan.jpg",
+        "UC11-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S04",
+      "path": "boundary",
+      "features": [
+        "S9.3"
+      ],
+      "baseline": "UC11-TC03",
+      "title": "A new room shows zeros and empty lists without an error.",
+      "test": "test_uc11_dashboard.py::test_empty_room",
+      "outcome": "passed",
+      "seconds": 2.59,
+      "note": "",
+      "screenshots": [
+        "UC11-S04_app-1-An.jpg",
+        "UC11-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S05",
+      "path": "boundary",
+      "features": [
+        "S10.2"
+      ],
+      "baseline": "UC11-TC05",
+      "title": "A Free room sees 29 days back but not 31; the unsettled old expense stays visible.",
+      "test": "test_uc11_dashboard.py::test_free_history_limit",
+      "outcome": "passed",
+      "seconds": 6.59,
+      "note": "",
+      "screenshots": [
+        "UC11-S05_app-1-Minh.jpg",
+        "UC11-S05_app-2-Minh.jpg",
+        "UC11-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S06",
+      "path": "error",
+      "features": [
+        "R6.2"
+      ],
+      "baseline": "",
+      "title": "Forged, expired and missing sessions get no room data.",
+      "test": "test_uc11_dashboard.py::test_untrusted_sessions",
+      "outcome": "passed",
+      "seconds": 4.33,
+      "note": "",
+      "screenshots": [
+        "UC11-S06_app-1-Minh.jpg",
+        "UC11-S06_app-2-Minh.jpg",
+        "UC11-S06_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S07",
+      "path": "error",
+      "features": [
+        "S9.2"
+      ],
+      "baseline": "",
+      "title": "Bình from room 305 cannot open room 203, its expense or its settlement plan.",
+      "test": "test_uc11_dashboard.py::test_other_rooms_are_private",
+      "outcome": "passed",
+      "seconds": 5.08,
+      "note": "",
+      "screenshots": [
+        "UC11-S07_app-1-Bình.jpg",
+        "UC11-S07_chat-1.jpg",
+        "UC11-S07_chat-2.jpg"
+      ]
+    },
+    {
+      "id": "UC11-S08",
+      "path": "alternative",
+      "features": [
+        "S11.1",
+        "S10.1"
+      ],
+      "baseline": "",
+      "title": "The open dashboard and the /balance message show a new confirmation after a refresh.",
+      "test": "test_uc11_dashboard.py::test_refresh_updates_balance",
+      "outcome": "passed",
+      "seconds": 7.58,
+      "note": "",
+      "screenshots": [
+        "UC11-S08_app-1-Lan.jpg",
+        "UC11-S08_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC12-S01",
+      "path": "normal",
+      "features": [],
+      "baseline": "UC12-TC01, UC12-TC05, UC12-TC06",
+      "title": "Minh adds, renames and archives a category; expenses can use it while it is active.",
+      "test": "test_deferred_room_settings.py::test_custom_category",
+      "outcome": "passed",
+      "seconds": 1.48,
+      "note": "",
+      "screenshots": [
+        "UC12-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC12-S02",
+      "path": "error",
+      "features": [],
+      "baseline": "UC12-TC02, UC12-TC03, UC12-TC08, UC12-TC09",
+      "title": "A duplicate, a too short name, a default category and a normal member are refused.",
+      "test": "test_deferred_room_settings.py::test_refused_categories",
+      "outcome": "passed",
+      "seconds": 1.16,
+      "note": "",
+      "screenshots": [
+        "UC12-S02_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC13-S01",
+      "path": "normal",
+      "features": [],
+      "baseline": "UC13-TC01, UC13-TC08, UC13-TC10",
+      "title": "Everyone votes on the first window; the vote closes early and expenses then use it.",
+      "test": "test_deferred_room_settings.py::test_first_window_vote",
+      "outcome": "passed",
+      "seconds": 3.8,
+      "note": "",
+      "screenshots": [
+        "UC13-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC13-S02",
+      "path": "error",
+      "features": [],
+      "baseline": "UC13-TC04, UC13-TC05, UC13-TC06, UC13-TC07",
+      "title": "Only the Room Rep opens one vote at a time, and proposals stay within 1 to 30 days.",
+      "test": "test_deferred_room_settings.py::test_refused_votes",
+      "outcome": "passed",
+      "seconds": 2.23,
+      "note": "",
+      "screenshots": [
+        "UC13-S02_chat-1.jpg",
+        "UC13-S02_chat-2.jpg"
+      ]
+    },
+    {
+      "id": "UC13-S03",
+      "path": "boundary",
+      "features": [],
+      "baseline": "UC13-TC12",
+      "title": "Non-voters are reminded two hours before the end; a three-way tie adopts the median.",
+      "test": "test_deferred_room_settings.py::test_vote_ends_with_tie",
+      "outcome": "passed",
+      "seconds": 3.6,
+      "note": "",
+      "screenshots": [
+        "UC13-S03_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC13-S04",
+      "path": "alternative",
+      "features": [],
+      "baseline": "UC13-TC14",
+      "title": "A vote nobody took part in fails and leaves the room without a window.",
+      "test": "test_deferred_room_settings.py::test_vote_without_ballots",
+      "outcome": "passed",
+      "seconds": 1.29,
+      "note": "",
+      "screenshots": [
+        "UC13-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC13-S05",
+      "path": "boundary",
+      "features": [],
+      "baseline": "UC13-TC13",
+      "title": "2 and 6 days tie when the time runs out, so the room gets their mean of 4 days (BR10).",
+      "test": "test_deferred_room_settings.py::test_even_tie",
+      "outcome": "known defect",
+      "seconds": 3.1,
+      "note": "SYS-DEF-05: The scheduler adopts the larger of two tied windows, not the mean",
+      "screenshots": [
+        "UC13-S05_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC14-S01",
+      "path": "normal",
+      "features": [],
+      "baseline": "UC14-TC01, UC14-TC06, UC14-TC08",
+      "title": "The report counts this room's activity, names nobody, and each view is logged.",
+      "test": "test_deferred_operator.py::test_usage_report",
+      "outcome": "passed",
+      "seconds": 55.04,
+      "note": "",
+      "screenshots": [
+        "UC14-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC14-S02",
+      "path": "error",
+      "features": [],
+      "baseline": "UC14-TC02",
+      "title": "Wrong details and a reused code are refused alike, and five failures lock the account.",
+      "test": "test_deferred_operator.py::test_refused_sign_in",
+      "outcome": "passed",
+      "seconds": 1.81,
+      "note": "",
+      "screenshots": []
+    },
+    {
+      "id": "UC14-S03",
+      "path": "alternative",
+      "features": [],
+      "baseline": "UC14-TC04, UC14-TC05, UC14-TC07",
+      "title": "The CSV holds the totals of the report; an empty period says so; a reversed one fails.",
+      "test": "test_deferred_operator.py::test_export_and_periods",
+      "outcome": "passed",
+      "seconds": 1.37,
+      "note": "",
+      "screenshots": []
+    },
+    {
+      "id": "UC14-S04",
+      "path": "normal",
+      "features": [],
+      "baseline": "",
+      "title": "The operator moves a room to Pro and back; its scan allowance follows the plan.",
+      "test": "test_deferred_operator.py::test_change_plan",
+      "outcome": "passed",
+      "seconds": 1.87,
+      "note": "",
+      "screenshots": [
+        "UC14-S04_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC15-S01",
+      "path": "normal",
+      "features": [],
+      "baseline": "UC15-TC01, UC15-TC03, UC15-TC05, UC13-TC03",
+      "title": "Three of four members support a change, which opens a vote; a cooldown follows it.",
+      "test": "test_deferred_room_settings.py::test_change_request_opens_vote",
+      "outcome": "passed",
+      "seconds": 3.3,
+      "note": "",
+      "screenshots": [
+        "UC15-S01_chat-1.jpg"
+      ]
+    },
+    {
+      "id": "UC15-S02",
+      "path": "alternative",
+      "features": [],
+      "baseline": "UC15-TC02, UC15-TC06",
+      "title": "A request without a majority expires; a room without a window accepts none.",
+      "test": "test_deferred_room_settings.py::test_change_request_expires",
+      "outcome": "passed",
+      "seconds": 2.38,
+      "note": "",
+      "screenshots": [
+        "UC15-S02_chat-1.jpg",
+        "UC15-S02_chat-2.jpg"
+      ]
+    }
+  ],
+  "miniapp_js_functions": {
+    "setStatus@3342": 4,
+    "setRaw@3493": 4,
+    "formatAmount@3593": 70,
+    "pad2@3801": 67,
+    "formatDate@3886": 33,
+    "formatDateTime@4061": 1,
+    "formatCompact@4240": 4,
+    "makeChip@4474": 34,
+    "setStat@4692": 6,
+    "switchTab@4840": 3,
+    "renderHeader@5223": 2,
+    "renderPeriod@5877": 2,
+    "anonymous@6043": 5,
+    "anonymous@6119": 3,
+    "anonymous@6322": 2,
+    "anonymous@6400": 2,
+    "anonymous@6551": 5,
+    "renderBalance@7937": 2,
+    "anonymous@8563": 8,
+    "anonymous@9417": 5,
+    "anonymous@9496": 5,
+    "anonymous@9583": 3,
+    "anonymous@9743": 4,
+    "anonymous@9799": 1,
+    "anonymous@9896": 4,
+    "anonymous@9954": 2,
+    "anonymous@10435": 8,
+    "renderCategories@13127": 2,
+    "anonymous@13247": 5,
+    "anonymous@13320": 3,
+    "anonymous@13601": 1,
+    "renderCategoryChips@14661": 2,
+    "anonymous@14779": 8,
+    "anonymous@15049": 2,
+    "anonymous@15204": 4,
+    "renderRecent@15638": 2,
+    "anonymous@15759": 8,
+    "anonymous@16345": 6,
+    "li.onclick@16713": 0,
+    "li.onkeydown@16770": 0,
+    "populateFilterOptions@18248": 2,
+    "anonymous@18648": 5,
+    "anonymous@18679": 3,
+    "anonymous@18938": 5,
+    "anonymous@18966": 4,
+    "resolveRoomChatId@19558": 1,
+    "closeModal@19977": 1,
+    "openDetailModal@20128": 1,
+    "renderExpenses@22792": 10,
+    "anonymous@22953": 40,
+    "li.onclick@24564": 1,
+    "li.onkeydown@24621": 0,
+    "readJson@26054": 10,
+    "showError@26275": 1,
+    "renderHistoryCap@26529": 2,
+    "fetchLedger@27093": 2,
+    "load@27783": 2,
+    "openExpense@32241": 1,
+    "anonymous@42191": 2,
+    "anonymous@42307": 1,
+    "anonymous@42470": 1,
+    "anonymous@43449": 3,
+    "anonymous@43835": 1,
+    "anonymous@44131": 2,
+    "anonymous@44294": 2,
+    "anonymous@44457": 0,
+    "anonymous@44806": 1,
+    "anonymous@45103": 0,
+    "anonymous@45198": 1,
+    "anonymous@45324": 1,
+    "anonymous@46750": 0,
+    "anonymous@47219": 0,
+    "anonymous@47306": 1,
+    "anonymous@47423": 0,
+    "api@47601": 6,
+    "openDraft@48222": 1,
+    "invoiceFromScan@55266": 1,
+    "billLines@56404": 2,
+    "setupInvoice@57064": 2,
+    "post@57593": 4,
+    "anonymous@58127": 0,
+    "reset@58521": 18,
+    "save.onclick@59671": 0,
+    "addFee@60337": 1,
+    "form.querySelector.onclick@60911": 1,
+    "changeSplit@60935": 4,
+    "check.onchange@61610": 1,
+    "fill@61981": 1,
+    "anonymous@62561": 0,
+    "photo.onchange@62839": 1,
+    "scanButton.onclick@63084": 1,
+    "form.onsubmit@64297": 2,
+    "share.onclick@66083": 1,
+    "el@48272": 31,
+    "anonymous@48656": 3,
+    "track@48947": 7,
+    "mark@49028": 8,
+    "anonymous@49227": 3,
+    "anonymous@50260": 0,
+    "anonymous@50705": 4,
+    "anonymous@50776": 4,
+    "anonymous@50808": 4,
+    "validate@51474": 2,
+    "anonymous@51524": 8,
+    "anonymous@51808": 0,
+    "anonymous@51952": 0,
+    "anonymous@52001": 0,
+    "anonymous@52371": 6,
+    "anonymous@52432": 6,
+    "setMode@52728": 1,
+    "mode.onchange@53060": 0,
+    "r.check.onchange@53253": 0,
+    "anonymous@53456": 1,
+    "anonymous@53476": 1,
+    "anonymous@53590": 0,
+    "finish@53709": 1,
+    "form.onsubmit@53986": 1,
+    "anonymous@54073": 4,
+    "anonymous@54356": 4,
+    "anonymous@54427": 0,
+    "anonymous@54615": 3,
+    "anonymous@54745": 1,
+    "el.onclick@55037": 1,
+    "anonymous@55061": 1,
+    "el@32381": 62,
+    "call@32531": 2,
+    "anonymous@33571": 3,
+    "tick@34639": 3,
+    "anonymous@35029": 2,
+    "button.onclick@36190": 1,
+    "showForm@36877": 1,
+    "validate@38226": 9,
+    "anonymous@38402": 36,
+    "anonymous@38789": 24,
+    "anonymous@38891": 24,
+    "anonymous@38978": 24,
+    "setMode@39399": 3,
+    "anonymous@39840": 0,
+    "anonymous@40030": 4,
+    "el.onchange@40289": 1,
+    "el.onsubmit@40625": 1,
+    "anonymous@41154": 4,
+    "anonymous@41178": 3,
+    "row.querySelector.onclick@60769": 0,
+    "anonymous@65864": 6,
+    "anonymous@64014": 0,
+    "modalReviewBtn.onclick@21850": 1
+  }
+}

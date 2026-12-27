@@ -65,23 +65,26 @@ async def live_balance_text(service: BalanceService, chat_id: int, chat_type: st
 
 def start_text(library: str, username: str) -> str:
     return (
-        f"TroMate spike is running via {library}.\n\n"
-        "Commands:\n"
-        "/start - show this message\n"
-        "/new [text] - log a shared expense in group chat\n"
-        "/balance - show room balances (in group chat)\n"
-        "/app - open the Mini App\n"
-        "/help - show help\n\n"
-        "Tap the button below to open the Mini App."
+        f"Chào mừng bạn đến với TroMate! (running via {library})\n\n"
+        "Các lệnh hỗ trợ:\n"
+        "/start - Khởi động bot và mở Mini App\n"
+        "/new [nội dung] - Ghi nhận chi tiêu chung trong nhóm (hỗ trợ kèm ảnh hóa đơn)\n"
+        "/balance - Xem số dư công nợ của phòng\n"
+        "/debts - Xem chi tiết nợ & thanh toán VietQR\n"
+        "/window - Xem thời gian tự động xác nhận của phòng\n"
+        "/app - Mở Mini App\n"
+        "/help - Xem hướng dẫn\n\n"
+        "Nhấn nút bên dưới để mở TroMate Mini App."
     )
 
 
 def group_start_text(library: str, username: str, chat_id: int | None = None) -> str:
+    bot_tag = username or "your_bot"
     return (
-        f"TroMate spike is running via {library}.\n\n"
-        f"Open the Mini App: {miniapp_direct_link(username, chat_id)}\n\n"
-        f"Group commands: /new@{username or 'your_bot'}, "
-        f"/balance@{username or 'your_bot'} and /app@{username or 'your_bot'}"
+        f"TroMate đã sẵn sàng cho phòng trọ! (running via {library})\n\n"
+        f"Mở Mini App: {miniapp_direct_link(username, chat_id)}\n\n"
+        f"Lệnh nhóm: /new@{bot_tag}, /balance@{bot_tag}, "
+        f"/debts@{bot_tag}, /window@{bot_tag}, /app@{bot_tag}"
     )
 
 
@@ -90,8 +93,10 @@ def help_text(library: str) -> str:
         "Danh sách lệnh TroMate:\n"
         "/start - Khởi động bot và lấy link mở Mini App\n"
         "/new [nội dung] - Ghi nhận chi tiêu chung (vd: /new Đi chợ 150k chia tao với Nam)\n"
-        "  (Chế độ dự phòng: ghi rõ người tham gia sau 'chia ...', vd: chia tao với Nam)\n"
+        "  Hoặc gửi ảnh hóa đơn kèm chú thích /new để bot quét tự động!\n"
         "/balance - Xem số dư công nợ của phòng (từ các khoản chi đã xác nhận)\n"
+        "/debts - Xem các khoản cần thanh toán và mở VietQR\n"
+        "/window - Xem cài đặt thời gian tự xác nhận & bình chọn của phòng\n"
         "/app - Mở giao diện Mini App\n"
         "/help - Xem hướng dẫn này\n\n"
         f"Thư viện bot đang chạy: {library}"

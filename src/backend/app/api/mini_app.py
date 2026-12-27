@@ -8,7 +8,8 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
-from app.core.init_data import InitDataError, ValidatedInitData, validate_init_data
+from app.api import miniapp_deps
+from app.core.init_data import ValidatedInitData
 from app.db.enums import RejectionReason, SplitType
 from app.services.balance_service import (
     DEFAULT_EXPENSE_LIMIT,
@@ -18,6 +19,7 @@ from app.services.balance_service import (
 )
 from app.services.errors import ServiceError
 from app.services.expense_service import ExpenseEdit
+from app.services.invoice import Invoice
 
 router = APIRouter()
 
@@ -27,19 +29,7 @@ class SessionRequest(BaseModel):
 
 
 def _validate(raw_init_data: str, request: Request) -> ValidatedInitData:
-    settings = request.app.state.settings
-    try:
-        return validate_init_data(
-            raw_init_data,
-            settings.telegram_bot_token,
-            max_age_seconds=settings.miniapp_initdata_max_age_seconds,
-            max_length=settings.miniapp_initdata_max_length,
-        )
-    except InitDataError as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail={"code": exc.code, "message": exc.message},
-        ) from exc
+    return miniapp_deps.validate_raw_init_data(raw_init_data, request)
 
 
 def _require_init_data(init_data: str | None) -> str:
@@ -55,18 +45,13 @@ def _require_init_data(init_data: str | None) -> str:
 
 
 def _service_http_error(exc: ServiceError) -> HTTPException:
-    return HTTPException(exc.http_status, {"code": exc.code, "message": exc.message})
+    return miniapp_deps.service_http_error(exc)
 
 
 async def _sync_room(request: Request, chat_id: int, user_id: int) -> None:
     """Apply due auto-confirmations so balances include them (no-op without a bot engine)."""
 
-    engine = request.app.state.bot_engine
-    if hasattr(engine, "resolve_room"):
-        try:
-            await engine.resolve_room(chat_id, user_id=user_id)
-        except ServiceError as exc:
-            raise _service_http_error(exc) from exc
+    await miniapp_deps.sync_room(request, chat_id, user_id)
 
 
 async def _resolve_chat(session, request):
@@ -75,39 +60,15 @@ async def _resolve_chat(session, request):
 
 
 def _room_chat_id(session: ValidatedInitData) -> int | None:
-    """Telegram chat of the room the Mini App was opened for, if the launch names one.
-
-    ``chat`` is only sent for attachment-menu launches; direct links carry the chat in
-    ``start_param`` instead (``room_<chat_id>`` from /balance and /app, or an expense link).
-    Anyone can craft a ``start_param``, so callers must still check room membership.
-    """
-
-    if session.chat and "id" in session.chat:
-        return int(session.chat["id"])
-    param = session.start_param or ""
-    try:
-        if param.startswith("room_"):
-            return int(param.removeprefix("room_"))
-        if param.startswith("expense_"):
-            return int(param.split("_")[2])
-    except (IndexError, ValueError):
-        return None
-    return None
+    return miniapp_deps.extract_room_chat_id(session)
 
 
 async def _room_context(
     init_data: str | None, request: Request
 ) -> tuple[ValidatedInitData, int, int | None]:
-    session = _validate(_require_init_data(init_data), request)
-    if not session.user or "id" not in session.user:
-        raise HTTPException(
-            400, {"code": "MISSING_USER", "message": "initData does not identify a user"}
-        )
-    user_id = int(session.user["id"])
-    chat_id = _room_chat_id(session)
-    if chat_id is not None:
-        await _sync_room(request, chat_id, user_id)
-    return session, user_id, chat_id
+    return await miniapp_deps.resolve_room_context(
+        init_data, request, require_room=False, sync=True
+    )
 
 
 def _balance_service(request: Request) -> BalanceService:
@@ -226,6 +187,62 @@ async def list_expenses(
             for r in records or ()
         ],
     }
+
+
+def _invoice_context(request, init_data):
+    session = _validate(_require_init_data(init_data), request)
+    chat_id = _room_chat_id(session)
+    if chat_id is None or not session.user or "id" not in session.user:
+        raise HTTPException(400, "Mở hóa đơn từ phòng.")
+    engine = request.app.state.bot_engine
+    if not hasattr(engine, "expense_service"):
+        raise HTTPException(503, "Bot xử lý khoản chi chưa sẵn sàng.")
+    return engine, chat_id, int(session.user["id"])
+
+
+class Tariff(BaseModel):
+    utility: Literal["electricity", "water"]
+    price: int = Field(strict=True, gt=0, le=9_007_199_254_740_991)
+
+
+@router.put("/invoice/tariff")
+async def save_tariff(
+    payload: Tariff,
+    request: Request,
+    init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    engine, chat_id, user_id = _invoice_context(request, init_data)
+    try:
+        await engine.expense_service.save_invoice_tariff(
+            chat_id, user_id, payload.utility, payload.price
+        )
+    except ServiceError as exc:
+        raise _service_http_error(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/invoice")
+async def invoice_review(
+    request: Request,
+    invoice: Invoice | None = None,
+    token: str | None = Header(default=None, alias="X-Invoice-Review", pattern="^[0-9a-f]{64}$"),
+    init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Empty body loads participants. Only a matching review token shares the bill."""
+    engine, chat_id, user_id = _invoice_context(request, init_data)
+    try:
+        result = await engine.expense_service.review_invoice(
+            chat_id,
+            user_id,
+            invoice,
+            token,
+            request.app.state.settings.telegram_bot_token,
+        )
+    except ServiceError as exc:
+        raise _service_http_error(exc) from exc
+    if "expense_id" in result:
+        engine.wake_delivery()
+    return jsonable_encoder(result)
 
 
 class EditFields(BaseModel):

@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+from app.bots.aiogram_bot import AiogramEngine
 from app.bots.expense_card import build_confirmation_keyboard, render_confirmation_card_html
 from app.bots.interface import ConfirmationCardDTO, SplitLineDTO
 from app.db.enums import ApprovalDecision, ExpenseStatus, RejectionReason, SplitType
-from app.services.expense_service import ExpenseReview
+from app.services.expense_service import ExpenseReview, ReviewedSplit
 from tests.helpers import base_fields, sign_fields
 
 
@@ -82,6 +84,77 @@ def test_confirmation_card_rendering_for_uc05_states() -> None:
 
     cancelled = _make_card(status="CANCELLED")
     assert "Đã hủy" in render_confirmation_card_html(cancelled)
+
+
+def test_confirmation_card_tags_participants_only_on_pending_and_disputed() -> None:
+    splits = (
+        SplitLineDTO("Huy", 100_000, "AGREE", telegram_user_id=101),
+        SplitLineDTO("Lan <Admin>", 100_000, "PENDING", telegram_user_id=202),
+        SplitLineDTO("Minh & Co", 100_000, "REJECT", telegram_user_id=None),
+    )
+
+    def _card(status: str, review_deadline: datetime | None = None) -> ConfirmationCardDTO:
+        return ConfirmationCardDTO(
+            expense_id=uuid.UUID("00000000-0000-0000-0000-000000000101"),
+            version=2,
+            description="Mua đồ chợ",
+            total_amount=300_000,
+            payer_name="Huy",
+            category_name="Groceries",
+            status=status,  # type: ignore[arg-type]
+            splits=splits,
+            review_deadline=review_deadline,
+            miniapp_edit_url="https://t.me/fake_bot?startapp=expense_123_-100_2",
+            agreed_count=1,
+            voter_count=3,
+            payer_decision="AGREE",
+        )
+
+    pending_auto_html = render_confirmation_card_html(
+        _card("PENDING", review_deadline=datetime(2026, 11, 27, 10, 0, tzinfo=UTC))
+    )
+    assert '<a href="tg://user?id=101">Huy</a>' in pending_auto_html
+    assert '<a href="tg://user?id=202">Lan &lt;Admin&gt;</a>' in pending_auto_html
+    assert "• Minh &amp; Co: 100,000đ" in pending_auto_html
+    assert "tg://user?id=None" not in pending_auto_html
+
+    pending_manual_html = render_confirmation_card_html(_card("PENDING", review_deadline=None))
+    assert '<a href="tg://user?id=101">Huy</a>' in pending_manual_html
+    assert '<a href="tg://user?id=202">Lan &lt;Admin&gt;</a>' in pending_manual_html
+    assert "• Minh &amp; Co: 100,000đ" in pending_manual_html
+
+    disputed_html = render_confirmation_card_html(_card("DISPUTED"))
+    assert '<a href="tg://user?id=101">Huy</a>' in disputed_html
+    assert '<a href="tg://user?id=202">Lan &lt;Admin&gt;</a>' in disputed_html
+    assert "• Minh &amp; Co: 100,000đ" in disputed_html
+
+    for terminal_status in ("CONFIRMED", "CANCELLED", "DRAFT"):
+        html = render_confirmation_card_html(_card(terminal_status))
+        assert "tg://user?id=" not in html
+        assert "• Huy: 100,000đ" in html
+        assert "• Lan &lt;Admin&gt;: 100,000đ" in html
+        assert "• Minh &amp; Co: 100,000đ" in html
+
+
+def test_review_card_passes_telegram_user_id_to_split_dto() -> None:
+    expense_id = uuid.UUID("00000000-0000-0000-0000-000000000102")
+    base_review = _sample_review(expense_id, status=ExpenseStatus.PENDING, version=3)
+    review = replace(
+        base_review,
+        splits=(
+            ReviewedSplit("Huy", 150_000, ApprovalDecision.AGREE, telegram_user_id=101),
+            ReviewedSplit("Lan", 150_000, None, telegram_user_id=None),
+        ),
+    )
+
+    bot = AiogramEngine.__new__(AiogramEngine)
+    bot.username = "fake_bot"
+    card = bot._review_card(-100123, review)
+
+    assert card.splits == (
+        SplitLineDTO("Huy", 150_000, "AGREE", telegram_user_id=101),
+        SplitLineDTO("Lan", 150_000, "PENDING", telegram_user_id=None),
+    )
 
 
 def _sample_review(expense_id: uuid.UUID, *, status: ExpenseStatus, version: int) -> ExpenseReview:

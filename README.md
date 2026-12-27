@@ -111,6 +111,7 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 #### Run Automated Tests
 ```bash
 uv run --extra all pytest -v
+uv run --all-extras --group system python -m tests.unit   # unit tests with coverage report
 uv run ruff check .
 ```
 
