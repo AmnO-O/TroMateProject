@@ -159,7 +159,7 @@ async def test_cross_flow_duplicate(client, fake_engine, uow_factory, order):
         try:
             await bills.commit_bill_expenses(
                 CHAT_ID,
-                2,
+                1,
                 data["period"],
                 [BillExpenseItemInput(description="Meter", utility_type=kind, amount=100)],
             )
@@ -185,7 +185,7 @@ async def test_confirm_advances_both_readings_only_once(client, fake_engine, uow
     fake_engine.wake_delivery = Mock()
     bills = BillAndDraftService(uow_factory)
     await bills.upsert_utility_setting(
-        CHAT_ID, 2, UtilityType.ELECTRICITY, unit_price=5000, last_reading=1250
+        CHAT_ID, 1, UtilityType.ELECTRICITY, unit_price=5000, last_reading=1250
     )
 
     async def share(period, current):

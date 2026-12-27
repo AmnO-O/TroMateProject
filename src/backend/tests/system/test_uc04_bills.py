@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 from playwright.sync_api import Page, expect
 
-from tests.system.features import known_defect, scenario, specified
+from tests.system.features import scenario
 from tests.system.harness import DATA_DIR, Member, Room
 
 
@@ -187,7 +187,6 @@ def test_invoice_is_for_room_rep(system, ui):
 
 
 @scenario("UC04-S07", "error", "S5.6", baseline="UC04-TC09")
-@known_defect("SYS-DEF-02", "Any member can scan meters, record meter bills and change tariffs")
 def test_meter_bill_is_for_room_rep(system):
     """The server refuses a meter bill from Lan, who is not the Room Rep."""
 
@@ -196,9 +195,8 @@ def test_meter_bill_is_for_room_rep(system):
     response = commit(room["Lan"], "2026-10", "ELECTRICITY", 1380)
     tariff = {"utility_type": "ELECTRICITY", "last_reading": 1, "unit_price": 1}
     change = room["Lan"].api("PUT", "/utility-settings", json=tariff)
-    with specified():
-        assert (response.status_code, change.status_code) == (403, 403)
-        assert room.expenses() == []
+    assert (response.status_code, change.status_code) == (403, 403)
+    assert room.expenses() == []
 
 
 @scenario("UC04-S08", "normal", "S6.1", "S6.2", "S6.4", baseline="UC04-TC02")

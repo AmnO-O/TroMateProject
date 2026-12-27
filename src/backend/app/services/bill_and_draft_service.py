@@ -32,6 +32,7 @@ from app.db.enums import (
     ApprovalDecision,
     ExpenseStatus,
     LedgerEntryType,
+    MemberRole,
     MemberStatus,
     PlanType,
     SourceType,
@@ -343,6 +344,7 @@ class BillAndDraftService:
         telegram_user_id: int,
         *,
         require_active: bool = True,
+        require_rep: bool = False,
         lock_room: bool = False,
     ) -> tuple[Room, RoomMember]:
         room = await uow.rooms.get_room_by_chat_id(chat_id, for_update=lock_room)
@@ -358,6 +360,8 @@ class BillAndDraftService:
             raise PermissionDeniedError(
                 "Chỉ thành viên đang hoạt động trong phòng mới có thể thực hiện thao tác này."
             )
+        if require_rep and member.role != MemberRole.ROOM_REP:
+            raise PermissionDeniedError("Chỉ trưởng phòng được ghi hóa đơn.")
         return room, member
 
     @staticmethod
@@ -1265,7 +1269,9 @@ class BillAndDraftService:
             last_billing_period, _, _ = _parse_period(last_billing_period)
 
         async with self._uow_factory() as uow:
-            room, _ = await self._load_room_and_member(uow, chat_id, telegram_user_id)
+            room, _ = await self._load_room_and_member(
+                uow, chat_id, telegram_user_id, require_rep=True
+            )
             row: RoomUtilitySetting = await UtilityRepository(uow._session).upsert_setting(
                 room.id,
                 utility_type,
@@ -1297,7 +1303,9 @@ class BillAndDraftService:
         now = self._now_fn()
 
         async with self._uow_factory() as uow:
-            room, member = await self._load_room_and_member(uow, chat_id, telegram_user_id)
+            room, member = await self._load_room_and_member(
+                uow, chat_id, telegram_user_id, require_rep=True
+            )
             utility_repo = UtilityRepository(uow._session)
 
             # UC04-AF05: block duplicate before consuming scan quota.
@@ -1391,7 +1399,9 @@ class BillAndDraftService:
         now = self._now_fn()
 
         async with self._uow_factory() as uow:
-            room, member = await self._load_room_and_member(uow, chat_id, telegram_user_id)
+            room, member = await self._load_room_and_member(
+                uow, chat_id, telegram_user_id, require_rep=True
+            )
             self._prepare_scan_quota_and_rate_limit(room, now)
 
             attachment = await self._store_attachment(
@@ -1525,7 +1535,7 @@ class BillAndDraftService:
         async with self._uow_factory() as uow:
             # Serialize the duplicate check and insert with landlord invoice sharing.
             room, actor = await self._load_room_and_member(
-                uow, chat_id, telegram_user_id, lock_room=True
+                uow, chat_id, telegram_user_id, require_rep=True, lock_room=True
             )
             utility_repo = UtilityRepository(uow._session)
 
