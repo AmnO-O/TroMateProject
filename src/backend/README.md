@@ -352,11 +352,24 @@ uv run --extra all pytest
 uv run ruff check .
 ```
 
+Install Chromium once before running the Mini App browser regression tests:
+
+```bash
+uv run playwright install chromium
+uv run pytest tests/test_uc05_browser.py
+```
+
+These tests run the shipped HTML in Chromium with mocked Telegram and API responses.
+PostgreSQL tests separately verify service permissions and persistence.
+
 `aiogram` is an optional extra required for the UC01 bot tests (`tests/test_uc01_new_command.py`);
 running `uv run pytest` without `--extra all` (or `--extra aiogram`) skips them.
-The tests do not need a real Telegram token, `.env` or network access: `tests/conftest.py` ignores
-`.env` and fails a unit test that tries to open a connection. Database integration tests (`tests/db/`) are skipped unless
-`TEST_DATABASE_URL` is set; see [Database tests](#database-tests).
+Unit tests do not need a real Telegram token, `.env` or network access:
+`tests/conftest.py` ignores `.env` and rejects network connections in unit tests.
+Database integration tests (`tests/db/`) read `TEST_DATABASE_URL` from the process
+environment or `src/backend/.env`, with process environment taking precedence.
+They skip unless `--run-db-tests` explicitly permits resetting the disposable database;
+see [Database tests](#database-tests).
 
 ### Unit tests with coverage
 
@@ -607,10 +620,20 @@ needs manual approval (photo, meter and rent expenses, BR02).
 `tests/db/` runs the migrations and exercises the repositories against a real
 PostgreSQL. Point `TEST_DATABASE_URL` at a **disposable** database: each run drops
 and recreates its `public` schema. A Neon branch or a local PostgreSQL works; the
-suite refuses to run if it points at `DATABASE_URL`.
+suite refuses to run if it points at `DATABASE_URL`, including Neon pooler/direct
+and loopback aliases. DB tests skip unless `--run-db-tests` explicitly permits
+schema deletion for that run; hostname normalization cannot detect every alias.
+
+Put `TEST_DATABASE_URL` in `src/backend/.env`, then run from `src/backend`:
 
 ```bash
-TEST_DATABASE_URL=postgresql://<user>:<password>@<host>/<test_db> uv run pytest tests/db
+uv run pytest tests/db --run-db-tests
+```
+
+Alternatively, provide it in the process environment (which overrides `.env`):
+
+```bash
+TEST_DATABASE_URL=postgresql://<user>:<password>@<host>/<test_db> uv run pytest tests/db --run-db-tests
 ```
 
 ## Telegram limits to remember

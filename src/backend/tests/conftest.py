@@ -64,6 +64,14 @@ def isolate_unit_test(
     if request.node.get_closest_marker("live_network") is None:
         original_connect = socket.socket.connect
         original_getaddrinfo = socket.getaddrinfo
+        original_socketpair = socket.socketpair
+
+        def socketpair(*args: Any, **kwargs: Any) -> Any:
+            # Windows implements socketpair with an internal loopback connection.
+            # Let asyncio create its wakeup pair without allowing application I/O.
+            with monkeypatch.context() as internal:
+                internal.setattr(socket.socket, "connect", original_connect)
+                return original_socketpair(*args, **kwargs)
 
         def connect(self: socket.socket, address: Any) -> None:
             if self.family in (socket.AF_INET, socket.AF_INET6):
@@ -80,11 +88,21 @@ def isolate_unit_test(
         monkeypatch.setattr(socket.socket, "connect", connect)
         monkeypatch.setattr(socket.socket, "connect_ex", connect)
         monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+        monkeypatch.setattr(socket, "socketpair", socketpair)
 
     yield
     _clear_settings_caches()
     if attempts:
         pytest.fail(f"The unit test tried to use the network: {', '.join(attempts)}")
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--run-db-tests",
+        action="store_true",
+        default=False,
+        help="Allow integration tests to erase the disposable TEST_DATABASE_URL public schema.",
+    )
 
 
 class FakeEngine(BotEngine):
