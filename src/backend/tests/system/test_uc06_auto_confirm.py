@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from tests.system.features import known_defect, scenario, specified
+from tests.system.features import scenario
 from tests.system.harness import DAY
 from tests.system.test_uc05_review import GROCERIES, edit
 
@@ -165,7 +165,6 @@ def test_interaction_confirms_overdue_expense(system):
 
 
 @scenario("UC06-S09", "alternative", "R4.7")
-@known_defect("SYS-DEF-03", "No notice is posted when a member's action confirms the expense")
 def test_notice_after_interaction(system):
     """The expense confirmed by Lan's visit still gets the group notice (UC06 step 5)."""
 
@@ -175,5 +174,6 @@ def test_notice_after_interaction(system):
         expense.move_deadline(-1)
         room["Lan"].api("GET", "/balance")
         expense.wait_card("Đã xác nhận")
-    with specified():
-        room.wait_message("Khoản chi đã tự động xác nhận")
+    room.wait_message("Khoản chi đã tự động xác nhận", "người trả: Huy")
+    system.scheduler_pass()
+    assert len(room.messages("Khoản chi đã tự động xác nhận")) == 1

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.system.features import known_defect, scenario, specified
+from tests.system.features import scenario
 from tests.system.harness import DATA_DIR, DAY, Member, Room, confirmed_debts
 
 DEBTS = {"Lan": 200_000, "Huy": 100_000, "An": -100_000, "Minh": -200_000}
@@ -150,19 +150,49 @@ def test_confirmation_reminder(system, room, payment):
 
 
 @scenario("UC08-S08", "normal", "S3.7", baseline="UC08-TC02")
-@known_defect("SYS-DEF-04", "Payment status changes send no Telegram message")
 def test_status_change_notices(room, payment):
-    """Lan is told that Minh reported the payment (UC08 step 5)."""
+    """Each step is announced to the person who acts next, and the settlement to both."""
 
-    room["Lan"].start_private_chat()
+    lan, minh = room["Lan"], room["Minh"]
+    lan.start_private_chat()
+    minh.start_private_chat()
     marker = room.marker
-    step(room["Minh"], payment, "paid")
-    with specified():
-        room.system.until(
-            lambda: room["Lan"].private_messages("200,000đ")
-            or room.messages("200,000đ", after=marker),
-            "a message about the reported payment",
-        )
+    image = (DATA_DIR / "bank_transfer.jpg").read_bytes()
+    step(minh, payment, "paid", files={"proof": ("bank_transfer.jpg", image, "image/jpeg")})
+    reported = lan.wait_private("báo đã chuyển tiền", "200,000đ", payment["reference_code"])
+    assert reported.has_photo and reported.button("Xác nhận trong Mini App")
+    step(lan, payment, "not-received", json={"note": "Chưa thấy <tiền>"})
+    minh.wait_private("Lan chưa nhận được tiền", "Chưa thấy <tiền>")
+    step(minh, payment, "tx-ref", json={"transaction_ref": "FT26359123456789"})
+    lan.wait_private("đã gửi mã giao dịch", "FT26359123456789")
+    step(lan, payment, "confirm")
+    for member in (lan, minh):
+        member.wait_private("Lan đã nhận tiền từ Minh")
+    assert len(minh.private_messages("200,000đ")) == 2
+    assert room.messages("200,000đ", after=marker) == []
+
+
+@scenario("UC08-S13", "alternative", "S3.7")
+def test_notices_without_a_private_chat(room, payment):
+    """Members who never started the bot are mentioned in the group, without the screenshot."""
+
+    lan, minh = room["Lan"], room["Minh"]
+    marker = room.marker
+    image = (DATA_DIR / "bank_transfer.jpg").read_bytes()
+    step(minh, payment, "paid", files={"proof": ("bank_transfer.jpg", image, "image/jpeg")})
+    reported = room.wait_message("báo đã chuyển tiền", after=marker)
+    assert reported.mentions(lan.id) and not reported.has_photo
+    step(minh, payment, "cancel")
+    cancelled = room.wait_message("Minh đã hủy báo chuyển tiền", after=marker)
+    assert cancelled.mentions(lan.id) and not cancelled.mentions(minh.id)
+
+    body = {"recipient_member_id": lan.member_id, "amount": 200_000}
+    second = minh.api("POST", "/payments", json=body).json()["payment"]
+    step(minh, second, "paid")
+    step(lan, second, "confirm")
+    settled = room.wait_message("Lan đã nhận tiền từ Minh", after=marker)
+    assert settled.mentions(lan.id) and settled.mentions(minh.id)
+    assert len(room.messages("Lan đã nhận tiền từ Minh", after=marker)) == 1
 
 
 @scenario("UC08-S09", "error", "S3.3")
