@@ -42,7 +42,6 @@ def test_edit_draft(system):
     draft = huy.ask(f"/new {GROCERIES}")
     marker = room.marker
     huy.tap(draft, "Chỉnh sửa")
-    huy.tap(draft, "Sửa nội dung / tiền")
     prompt = room.wait_message("Nhập lại nội dung khoản chi", after=marker)
     updated = huy.ask("Mua đồ chợ 360k cho Lan, Minh và tôi", reply_to=prompt)
     assert "Tổng tiền: 360,000đ" in updated.text
