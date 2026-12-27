@@ -47,13 +47,16 @@ def compute_custom_ratio_shares(
     *,
     payer_member_id: uuid.UUID,
 ) -> dict[uuid.UUID, int]:
-    """Split ``total_amount`` by basis-point ratios summing to 10_000 (100.00%)."""
+    """Split ``total_amount`` by basis-point ratios summing to 10_000 (100.00%).
+
+    BR05: every share is rounded down and the remainder goes to one participant.
+    """
 
     if not ratios_bps or min(ratios_bps.values()) <= 0 or sum(ratios_bps.values()) != 10_000:
         raise ValidationError("Tổng tỷ lệ phải bằng 100%.")
     ordered = list(ratios_bps.keys())
     absorber = pick_remainder_absorber(ordered, payer_member_id)
-    shares = {mid: (total_amount * ratio + 5000) // 10_000 for mid, ratio in ratios_bps.items()}
+    shares = {mid: total_amount * ratio // 10_000 for mid, ratio in ratios_bps.items()}
     shares[absorber] += total_amount - sum(shares.values())
     if min(shares.values()) <= 0 or sum(shares.values()) != total_amount:
         raise ValidationError("Tổng các phần chia dương phải bằng tổng tiền.")

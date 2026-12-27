@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import Page, expect
 
-from tests.system.features import known_defect, scenario, specified
+from tests.system.features import scenario
 
 
 @scenario("UC03b-S01", "boundary", "R2.1", baseline="UC03b-TC02")
@@ -150,7 +150,6 @@ def test_percentages(system, ui):
 
 
 @scenario("UC03b-S10", "boundary", "R2.8", baseline="UC03b-TC15")
-@known_defect("SYS-DEF-01", "Percentage shares round half up, so the payer loses the remainder")
 def test_percentage_remainder(system, ui):
     """50% each of 10,001 VND: the payer Huy takes the odd 1 VND (BR05)."""
 
@@ -162,8 +161,7 @@ def test_percentage_remainder(system, ui):
     page.click("#expense-submit")
     expect(page.locator("#expense-feedback")).to_contain_text("Đã lưu")
     assert sum(expense.shares.values()) == 10_001
-    with specified():
-        assert expense.shares == {"Huy": 5_001, "Lan": 5_000}
+    assert expense.shares == {"Huy": 5_001, "Lan": 5_000}
 
 
 @scenario("UC03b-S11", "alternative", "R2.2", baseline="UC03b-TC10")
