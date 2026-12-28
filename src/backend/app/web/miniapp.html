@@ -3181,7 +3181,6 @@
           const block = document.createElement("fieldset");
           block.innerHTML = `<legend>${label}</legend>
             <label>Ảnh công tơ ${label.toLowerCase()} (tùy chọn)<input type="file" id="${key}-meter-photo" accept="image/jpeg,image/png,image/webp"></label>
-            <img id="${key}-meter-image" class="receipt-photo" alt="Ảnh công tơ ${label.toLowerCase()}" hidden>
             <button type="button" id="${key}-meter-scan" class="meter-scan-btn" hidden>Đọc chỉ số ${label.toLowerCase()} từ ảnh (1 lượt quét)</button>
             <p id="${key}-meter-status" class="note" role="status" hidden></p>
             <label>Số tiền (đ, bỏ trống để tính từ chỉ số)<input name="${key}_amount" type="number" min="0"></label>
@@ -3192,15 +3191,12 @@
             <label>Đơn giá (đ/${unit})<input name="${key}_unit_price" type="number" min="1"></label>`;
           form.querySelector("#utilities").append(block);
           const meterPhoto = block.querySelector(`#${key}-meter-photo`);
-          const meterImg = block.querySelector(`#${key}-meter-image`);
           const meterBtn = block.querySelector(`#${key}-meter-scan`);
           const meterStatus = block.querySelector(`#${key}-meter-status`);
           meterPhoto.onchange = () => {
-            URL.revokeObjectURL(meterImg.src);
-            meterBtn.hidden = meterImg.hidden = !meterPhoto.files.length;
+            meterBtn.hidden = !meterPhoto.files.length;
             meterStatus.hidden = true;
             meterStatus.textContent = "";
-            if (meterPhoto.files.length) meterImg.src = URL.createObjectURL(meterPhoto.files[0]);
           };
           meterBtn.onclick = async () => {
             if (!fields.period.reportValidity()) return;
