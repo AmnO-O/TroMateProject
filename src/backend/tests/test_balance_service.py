@@ -171,3 +171,68 @@ async def test_left_member_blocked_on_ledger_settlement_and_not_reactivated(uow,
         reactivate=False,
     )
     assert left_member.status == MemberStatus.LEFT
+
+
+async def test_rejoin_promotes_to_room_rep_when_no_active_rep(uow, room) -> None:
+    from app.db.enums import MemberRole
+    from app.services.room_service import RoomService
+
+    for m in room.members:
+        m.status = MemberStatus.LEFT
+        m.role = MemberRole.MEMBER
+
+    await RoomService(lambda: uow).register_member(
+        telegram_chat_id=CHAT,
+        chat_title="P302",
+        telegram_user_id=2,
+        display_name="an",
+        reactivate=True,
+    )
+    assert room.members[1].status == MemberStatus.ACTIVE
+    assert room.members[1].role == MemberRole.ROOM_REP
+
+
+async def test_create_category_reactivates_archived_name(uow, room) -> None:
+    from app.db.enums import MemberRole
+    from app.db.models import Category
+    from app.services.room_settings_service import RoomSettingsService
+
+    room.members[0].role = MemberRole.ROOM_REP
+    archived = Category(
+        id=uuid.uuid4(),
+        room_id=room.id,
+        name="Tiền mạng",
+        is_default=False,
+        is_archived=True,
+        created_by_member_id=room.members[0].id,
+        created_at=datetime.now(UTC),
+    )
+    uow.rooms.get_category_by_name.return_value = archived
+    uow.window_votes = AsyncMock(
+        count_active_custom_categories=AsyncMock(return_value=1),
+        category_expense_counts=AsyncMock(return_value={archived.id: 3}),
+    )
+
+    restored = await RoomSettingsService(lambda: uow).create_category(CHAT, 1, "Tiền mạng")
+    assert restored.id == archived.id
+    assert restored.is_archived is False
+    assert restored.expense_count == 3
+
+
+async def test_finalize_scan_quota_records_image_scan_event(uow, room) -> None:
+    from app.db.enums import PlanType
+    from app.services.bill_and_draft_service import BillAndDraftService
+
+    room.plan_type = PlanType.PRO
+    uow._session = MagicMock(add=MagicMock(), flush=AsyncMock())
+    await BillAndDraftService._finalize_scan_quota(
+        uow,
+        room,
+        counts_towards_quota=True,
+        now=datetime.now(UTC),
+        user_id=room.members[0].user_id,
+    )
+    uow._session.add.assert_called_once()
+    event = uow._session.add.call_args.args[0]
+    assert event.event_type == "IMAGE_SCAN"
+    assert event.room_id == room.id

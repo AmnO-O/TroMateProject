@@ -575,16 +575,18 @@ async def test_uc12_custom_categories_lifecycle_and_validation() -> None:
     archived = await service.archive_category(CHAT_ID, 1, created.id)
     assert archived.is_archived is True
 
-    # Cannot create new category colliding with archived name
-    with pytest.raises(ConflictError):
-        await service.create_category(CHAT_ID, 1, "thú cưng")
-
     listed_active = await service.list_categories(CHAT_ID, 2)
     assert all(not c.is_archived for c in listed_active)
     assert any(c.id == groceries.id and c.expense_count == 1 for c in listed_active)
 
     listed_all = await service.list_categories(CHAT_ID, 2, include_archived=True)
     assert any(c.id == created.id and c.is_archived for c in listed_all)
+
+    # Re-adding an archived category name reactivates it instead of failing permanently.
+    restored = await service.create_category(CHAT_ID, 1, "thú cưng")
+    assert restored.id == created.id
+    assert restored.is_archived is False
+    await service.archive_category(CHAT_ID, 1, restored.id)
 
 
 @pytest.mark.asyncio

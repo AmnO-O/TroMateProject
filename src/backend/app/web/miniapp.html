@@ -1132,7 +1132,7 @@
       <section id="left-room-card" class="card" hidden>
         <h2 id="left-room-title">Bạn đã rời phòng này</h2>
         <p style="margin: 6px 0 0; font-size: 14px; color: var(--text-muted)">
-          Bạn không còn là thành viên đang hoạt động của phòng, nên không thể dùng số dư, khoản chi hay cài đặt phòng. Hãy nhờ Trưởng phòng thêm bạn lại vào nhóm nếu bạn muốn quay lại phòng.
+          Bạn không còn là thành viên đang hoạt động của phòng, nên không thể dùng số dư, khoản chi hay cài đặt phòng. Để quay lại, hãy gõ <code>/start</code> hoặc <code>/app</code> trong nhóm Telegram và bấm «Điểm danh tham gia phòng».
         </p>
       </section>
 
@@ -2535,6 +2535,8 @@
               el("expense-category").disabled = Boolean(view.invoice_details);
               for (const [id,name] of Object.entries(view.categories))
                 el("expense-category").add(new Option(name,id,false,id===view.category_id));
+              if (view.category_id && !(view.category_id in view.categories))
+                el("expense-category").add(new Option(view.category_name || "Danh mục đã lưu trữ", view.category_id, false, true));
               el("expense-payer").textContent = view.payer_name;
               for (const [id,name] of Object.entries(view.members)) {
                 const row = document.createElement("label"), check = document.createElement("input");
@@ -3028,7 +3030,7 @@
         track(total, receipt?.total_entered);
         el("payer").textContent = draft.payer_name;
         for (const c of categories)
-          if (!c.is_archived) el("category").add(new Option(c.name, c.id, false, c.id === draft.category_id));
+          if (!c.is_archived || c.id === draft.category_id) el("category").add(new Option(c.name, c.id, false, c.id === draft.category_id));
 
         const current = new Map(draft.splits.map(s => [s.member_id, s]));
         const splitRows = room.members.filter(m => m.status === "ACTIVE").map(member => {
@@ -3219,7 +3221,10 @@
               meterStatus.textContent = "";
               return;
             }
-            if (!fields.period.value) fields.period.value = new Date().toISOString().slice(0, 7);
+            if (!fields.period.reportValidity()) {
+              meterPhoto.value = "";
+              return;
+            }
             const body = new FormData();
             body.append("utility_type", key.toUpperCase());
             body.append("billing_period", fields.period.value);
@@ -3239,9 +3244,11 @@
                 if (scan.curr_reading != null) currInput.value = scan.curr_reading;
                 if (scan.prev_reading != null) prevInput.value = scan.prev_reading;
                 if (scan.unit_price != null && !priceInput.value) priceInput.value = scan.unit_price;
-                amtInput.value = "";
-                amtInput.dataset.auto = "1";
-                syncAmount();
+                if (amtInput.value === "" || amtInput.dataset.auto === "1") {
+                  amtInput.value = "";
+                  amtInput.dataset.auto = "1";
+                  syncAmount();
+                }
                 form.classList.add("scanned");
               }
               const summary = [];
@@ -3262,6 +3269,7 @@
             } catch (error) {
               meterStatus.textContent = error.message || `Không đọc được ảnh công tơ ${label.toLowerCase()}.`;
             } finally {
+              meterPhoto.value = "";
               block.classList.remove("is-scanning");
               form.inert = false;
             }
@@ -3279,9 +3287,12 @@
             }
             form.inert = true;
             try {
-              await post({utility:key,price:price.valueAsNumber}, null, true);
-              price.placeholder = price.value;
+              const savedPrice = price.valueAsNumber;
+              await post({utility:key,price:savedPrice}, null, true);
+              room[key+"_price"] = savedPrice;
+              price.placeholder = String(savedPrice);
               price.value = "";
+              syncAmount();
               output.textContent = "Đã lưu đơn giá " + label.toLowerCase() + ". Chưa tạo khoản chi.";
             } catch (error) {output.textContent = error.message;}
             finally {form.inert = false;}
@@ -3325,9 +3336,11 @@
           reset();
           card.open = true;
           for (const key of ["period","rent","printed_total"]) fields[key].value = data[key] ?? "";
-          for (const key of Object.keys(utilities))
+          for (const key of Object.keys(utilities)) {
+            fields[key+"_amount"].dataset.auto = "";
             for (const prop of ["amount","previous","current","unit_price"])
               fields[key+"_"+prop].value = data[key]?.[prop] ?? "";
+          }
           form.querySelector("#fees").replaceChildren();
           for (const [name,value] of Object.entries(data.surcharges || {})) addFee(name,value);
         }
@@ -3398,6 +3411,11 @@
           try {
             await post(review.data,review.token);
             form.reset();
+            for (const key of Object.keys(utilities)) {
+              fields[key+"_amount"].dataset.auto = "";
+              const st = form.querySelector(`#${key}-meter-status`);
+              if (st) { st.hidden = true; st.textContent = ""; }
+            }
             form.querySelector("#fees").replaceChildren();
             form.classList.remove("scanned");
             photo.onchange();

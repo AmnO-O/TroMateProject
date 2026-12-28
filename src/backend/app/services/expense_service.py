@@ -427,6 +427,13 @@ class ExpenseService:
             display_name=sender_display_name,
             username=sender_username,
         )
+        if getattr(sender_member, "status", None) in {
+            MemberStatus.LEFT,
+            MemberStatus.LEFT_PENDING_SETTLEMENT,
+        }:
+            raise PermissionDeniedError(
+                "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia phòng» để tham gia lại trước khi ghi khoản chi."
+            )
 
         # Reuse eager-loaded room.members directly in RAM (no extra list_members query)
         # BR12: exclude departed members (LEFT, LEFT_PENDING_SETTLEMENT) from default splits.
@@ -709,7 +716,11 @@ class ExpenseService:
             ):
                 raise ValidationError("Hãy hủy và tạo lại hóa đơn để đổi tổng tiền hoặc danh mục.")
             category = await uow.rooms.get_category(edit.category_id)
-            if not category or category.room_id != room.id or category.is_archived:
+            if (
+                not category
+                or category.room_id != room.id
+                or (category.is_archived and category.id != expense.category_id)
+            ):
                 raise ValidationError("Danh mục không hợp lệ.")
             shares = dict(edit.shares)
             ratios = {}

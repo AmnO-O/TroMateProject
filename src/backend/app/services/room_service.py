@@ -106,8 +106,16 @@ class RoomService:
                     sender.user.username = username
                     sender.user.display_name = display_name
                 if reactivate and sender.status != MemberStatus.ACTIVE:
+                    has_active_rep = any(
+                        getattr(m, "status", None)
+                        not in {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
+                        and getattr(m, "role", None) == MemberRole.ROOM_REP
+                        for m in room.members
+                    )
                     sender.status = MemberStatus.ACTIVE
                     sender.left_at = None
+                    if not has_active_rep:
+                        sender.role = MemberRole.ROOM_REP
                 return room, sender, False, False
 
         user = await uow.rooms.get_user_by_telegram_id(telegram_user_id)
@@ -134,8 +142,17 @@ class RoomService:
 
         member = await uow.rooms.get_member_by_user(room.id, user.id)
         member_created = member is None
+        departed = {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
+        has_active_member = any(
+            getattr(m, "status", None) not in departed for m in room.members
+        )
+        has_active_rep = any(
+            getattr(m, "status", None) not in departed
+            and getattr(m, "role", None) == MemberRole.ROOM_REP
+            for m in room.members
+        )
         if member is None:
-            is_first = room_created or len(room.members) == 0
+            is_first = room_created or not has_active_member
             member = await uow.rooms.add_member(
                 RoomMember(
                     room_id=room.id,
@@ -148,6 +165,8 @@ class RoomService:
         elif reactivate and member.status != MemberStatus.ACTIVE:
             member.status = MemberStatus.ACTIVE
             member.left_at = None
+            if not has_active_rep:
+                member.role = MemberRole.ROOM_REP
 
         return room, member, room_created, member_created
 

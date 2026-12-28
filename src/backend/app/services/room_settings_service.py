@@ -328,12 +328,27 @@ class RoomSettingsService:
         async with self._uow_factory() as uow:
             repo = _vote_repo(uow)
             room, rep = await self._require_room_rep(uow, chat_id, rep_tg_id)
-            if await uow.rooms.get_category_by_name(room.id, cleaned) is not None:
+            existing = await uow.rooms.get_category_by_name(room.id, cleaned)
+            if existing is not None and not existing.is_archived:
                 raise ConflictError("Tên danh mục đã tồn tại trong phòng.")
             active_custom_count = await repo.count_active_custom_categories(room.id)
             if active_custom_count >= MAX_ACTIVE_CUSTOM_CATEGORIES:
                 raise ValidationError(
                     f"Mỗi phòng chỉ có tối đa {MAX_ACTIVE_CUSTOM_CATEGORIES} danh mục tùy chỉnh."
+                )
+            if existing is not None:
+                existing.is_archived = False
+                existing.name = cleaned
+                counts = await repo.category_expense_counts(room.id)
+                await uow.commit()
+                return CategorySummary(
+                    id=existing.id,
+                    name=existing.name,
+                    is_default=existing.is_default,
+                    is_archived=existing.is_archived,
+                    expense_count=counts.get(existing.id, 0),
+                    created_by_member_id=existing.created_by_member_id,
+                    created_at=existing.created_at,
                 )
             category = Category(
                 room_id=room.id,
