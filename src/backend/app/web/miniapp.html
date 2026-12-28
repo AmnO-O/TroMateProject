@@ -1109,6 +1109,13 @@
         </p>
       </section>
 
+      <section id="left-room-card" class="card" hidden>
+        <h2 id="left-room-title">Bạn đã rời phòng này</h2>
+        <p style="margin: 6px 0 0; font-size: 14px; color: var(--text-muted)">
+          Bạn không còn là thành viên đang hoạt động của phòng, nên không thể dùng số dư, khoản chi hay cài đặt phòng. Hãy nhờ Trưởng phòng thêm bạn lại vào nhóm nếu bạn muốn quay lại phòng.
+        </p>
+      </section>
+
       <div id="tab-overview" hidden>
         <section id="period-card" class="hero-card period" hidden>
           <div class="period-head">
@@ -1537,6 +1544,7 @@
       const tabBalance = document.getElementById("tab-balance");
       const tabHistory = document.getElementById("tab-history");
       const emptyRoomCard = document.getElementById("empty-room-card");
+      const leftRoomCard = document.getElementById("left-room-card");
       const periodCard = document.getElementById("period-card");
       const recentCard = document.getElementById("recent-card");
       const recentEl = document.getElementById("recent-expenses");
@@ -2202,6 +2210,7 @@
         warningEl.hidden = true;
         errorCard.hidden = true;
         emptyRoomCard.hidden = true;
+        leftRoomCard.hidden = true;
         mainTabs.hidden = true;
         tabOverview.hidden = true;
         tabBalance.hidden = true;
@@ -2275,6 +2284,17 @@
             return;
           }
           state.balance = balance;
+          // /balance still returns the room for a member who left: do not render the room
+          // dashboard or the settings entry for them; show the left-room notice instead.
+          if (balance.room && balance.viewer_active === false) {
+            state.openSettingsOnLoad = false;
+            document.getElementById("left-room-title").textContent = `Bạn đã rời phòng ${balance.room.name}`;
+            document.getElementById("bank-card").hidden = true;
+            renderHeader(session, balance);
+            leftRoomCard.hidden = false;
+            loadingView.hidden = true;
+            return;
+          }
           document.getElementById("bank-card").hidden = !balance.room;
           renderHeader(session, balance);
 
@@ -2704,7 +2724,9 @@
         const response = await fetch("/api/miniapp" + path, {...options, headers});
         if (!response.ok) {
           const detail = (await readJson(response))?.detail;
-          throw Error(detail?.message || (typeof detail === "string" && detail) || "Không thể xử lý yêu cầu.");
+          const error = Error(detail?.message || (typeof detail === "string" && detail) || "Không thể xử lý yêu cầu.");
+          error.status = response.status;
+          throw error;
         }
         return response;
       }
@@ -3349,6 +3371,10 @@
       }
 
       function openSettings() {
+        if (state.balance?.room && state.balance.viewer_active === false) {
+          load();
+          return;
+        }
         state.settingsOpen = true;
         settingsUi.categoryEdit = null;
         settingsUi.changeFormOpen = false;
@@ -3392,6 +3418,15 @@
           if (firstLoad) document.getElementById("settings-title").focus({ preventScroll: true });
         } catch (error) {
           if (!state.settingsOpen) return;
+          if (error.status === 403) {
+            // The viewer is no longer an active member: show the dashboard's left-room notice
+            // instead of a retry-only error screen.
+            state.settingsOpen = false;
+            settingsScreen.hidden = true;
+            document.getElementById("dashboard-screen").hidden = false;
+            load();
+            return;
+          }
           loading.hidden = true;
           body.hidden = true;
           document.getElementById("settings-error-msg").textContent = error.message || "Đã xảy ra lỗi kết nối.";

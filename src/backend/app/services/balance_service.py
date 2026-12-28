@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from app.db.enums import ExpenseStatus
+from app.db.enums import ExpenseStatus, MemberStatus
 from app.db.models import Room, RoomMember
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.services.debt_engine import simplify_debts
@@ -52,6 +52,8 @@ class RoomBalances:
     transfers: tuple[SuggestedTransfer, ...]
     viewer_member_id: uuid.UUID | None
     generated_at: datetime
+    # False when the viewer's member row is no longer ACTIVE (the member left the room).
+    viewer_is_active: bool = True
 
     @property
     def is_settled(self) -> bool:
@@ -129,6 +131,7 @@ class BalanceService:
             transfers=transfers,
             viewer_member_id=viewer.id if viewer else None,
             generated_at=datetime.now(UTC),
+            viewer_is_active=viewer.status == MemberStatus.ACTIVE if viewer else True,
         )
 
     async def list_expenses(
