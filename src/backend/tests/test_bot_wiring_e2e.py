@@ -424,6 +424,9 @@ async def test_debts_and_window_commands() -> None:
         window_markup.inline_keyboard[0][0].url
         == "https://t.me/tromate_bot?startapp=settings_-100999"
     )
+    # Ordinary group commands must not reactivate a member who already left via the Mini App.
+    for call in room_service.register_member.await_args_list:
+        assert call.kwargs.get("reactivate") is False
 
     await engine.bot.session.close()
 

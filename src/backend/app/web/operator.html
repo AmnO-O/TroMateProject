@@ -1154,8 +1154,12 @@
         display: grid;
         grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto;
         align-items: end;
-        gap: 12px;
+        gap: 10px 12px;
         margin-top: 16px;
+      }
+
+      .plan-form > .field-hint {
+        grid-column: 1 / -1;
       }
 
       .confirm-panel {
@@ -1895,7 +1899,6 @@
                 aria-describedby="plan-room-hint"
                 required
               />
-              <span id="plan-room-hint" class="field-hint">Lấy từ cột <span class="mono">id</span> của bảng phòng hoặc nhật ký kiểm toán.</span>
             </label>
             <label class="field">
               <span class="field-label">Gói mới</span>
@@ -1905,6 +1908,7 @@
               </select>
             </label>
             <button id="plan-submit" class="btn btn-secondary" type="submit">Đổi gói phòng</button>
+            <span id="plan-room-hint" class="field-hint">Lấy từ cột <span class="mono">id</span> của bảng phòng hoặc nhật ký kiểm toán.</span>
           </form>
           <div id="plan-confirm" class="confirm-panel" role="group" aria-labelledby="plan-confirm-text" hidden>
             <p id="plan-confirm-text" class="confirm-text"></p>
@@ -1981,6 +1985,7 @@
           pendingPlan: null,
           datesReady: false,
           trendNarrow: false,
+          exporting: false,
         };
 
         const byId = (id) => document.getElementById(id);
@@ -1995,16 +2000,16 @@
 
         function parseIso(iso) {
           const p = String(iso).split("-").map(Number);
-          return new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
+          return new Date(Date.UTC(p[0], (p[1] || 1) - 1, p[2] || 1));
         }
 
         function toIso(d) {
-          return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+          return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
         }
 
         function shiftIso(iso, days) {
           const d = parseIso(iso);
-          d.setDate(d.getDate() + days);
+          d.setUTCDate(d.getUTCDate() + days);
           return toIso(d);
         }
 
@@ -2300,7 +2305,7 @@
         }
 
         function setDatesForPreset(preset) {
-          const end = toIso(new Date());
+          const end = new Date().toISOString().slice(0, 10);
           byId("end-date").value = end;
           byId("start-date").value = shiftIso(end, -(Number(preset) - 1));
           state.preset = String(preset);
@@ -2359,7 +2364,7 @@
         function setReportBusy(busy, initial) {
           const report = byId("report");
           byId("refresh-btn").disabled = busy;
-          byId("export-csv").disabled = busy || !state.lastQuery;
+          byId("export-csv").disabled = busy || state.exporting || !state.lastQuery;
           if (initial) {
             byId("loading-view").hidden = !busy;
             if (busy) {
@@ -2810,6 +2815,7 @@
             end_date: q.end_date,
             grouping: q.grouping,
           });
+          state.exporting = true;
           btn.disabled = true;
           label.textContent = "Đang xuất…";
           try {
@@ -2837,7 +2843,8 @@
           } catch (_) {
             showToast("Không xuất được CSV. Kiểm tra kết nối rồi thử lại.");
           } finally {
-            btn.disabled = !state.lastQuery;
+            state.exporting = false;
+            btn.disabled = !state.lastQuery || byId("refresh-btn").disabled;
             label.textContent = "Xuất CSV";
           }
         }

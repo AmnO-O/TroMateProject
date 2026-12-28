@@ -45,6 +45,7 @@ class RoomService:
         telegram_user_id: int,
         display_name: str,
         username: str | None = None,
+        reactivate: bool = True,
     ) -> Membership:
         """Get or create the room for a Telegram group and the sender's membership.
 
@@ -55,11 +56,21 @@ class RoomService:
 
         try:
             return await self._register_member_once(
-                telegram_chat_id, chat_title, telegram_user_id, display_name, username
+                telegram_chat_id,
+                chat_title,
+                telegram_user_id,
+                display_name,
+                username,
+                reactivate=reactivate,
             )
         except IntegrityError:
             return await self._register_member_once(
-                telegram_chat_id, chat_title, telegram_user_id, display_name, username
+                telegram_chat_id,
+                chat_title,
+                telegram_user_id,
+                display_name,
+                username,
+                reactivate=reactivate,
             )
 
     async def list_active_categories(self, room_id: uuid.UUID) -> list[CategoryInfo]:
@@ -147,6 +158,8 @@ class RoomService:
         telegram_user_id: int,
         display_name: str,
         username: str | None,
+        *,
+        reactivate: bool = True,
     ) -> Membership:
         async with self._uow_factory() as uow:
             room, member, room_created, member_created = await self.ensure_room_and_member_in_uow(
@@ -156,7 +169,7 @@ class RoomService:
                 telegram_user_id=telegram_user_id,
                 display_name=display_name,
                 username=username,
-                reactivate=True,
+                reactivate=reactivate,
             )
             await uow.commit()
             return Membership(

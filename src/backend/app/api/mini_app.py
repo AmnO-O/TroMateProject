@@ -83,6 +83,7 @@ def _balances_payload(summary: RoomBalances) -> dict[str, Any]:
     return {
         "room": {"id": str(summary.room_id), "name": summary.room_name},
         "viewer_active": summary.viewer_is_active,
+        "viewer_left": summary.viewer_is_left,
         "settled": summary.is_settled,
         "balances": [
             {

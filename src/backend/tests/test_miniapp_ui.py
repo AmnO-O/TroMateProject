@@ -90,6 +90,7 @@ async def test_miniapp_serves_room_settings_screen_uc12_uc13_uc15_br09_br12(clie
     for endpoint in (
         '"/rooms/current"',
         '"/categories"',
+        '"/bills/meter-scan"',
         "/window-vote/open",
         "/window-vote/proposals",
         "/window-vote/ballots/",

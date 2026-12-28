@@ -52,8 +52,10 @@ class RoomBalances:
     transfers: tuple[SuggestedTransfer, ...]
     viewer_member_id: uuid.UUID | None
     generated_at: datetime
-    # False when the viewer's member row is no longer ACTIVE (the member left the room).
+    # False when the viewer's member row is no longer ACTIVE (LEFT or LEFT_PENDING_SETTLEMENT).
     viewer_is_active: bool = True
+    # True only when the viewer has fully LEFT (settled); LEFT_PENDING_SETTLEMENT can still pay.
+    viewer_is_left: bool = False
 
     @property
     def is_settled(self) -> bool:
@@ -98,6 +100,18 @@ class BalanceService:
             if loaded is None:
                 return None
             room, viewer = loaded
+            if viewer is not None and viewer.status == MemberStatus.LEFT:
+                return RoomBalances(
+                    room_id=room.id,
+                    room_name=room.name,
+                    telegram_chat_id=room.telegram_chat_id,
+                    balances=(),
+                    transfers=(),
+                    viewer_member_id=viewer.id,
+                    generated_at=datetime.now(UTC),
+                    viewer_is_active=False,
+                    viewer_is_left=True,
+                )
             net = await uow.ledger.net_balances(room.id)
 
         balances = sorted(
@@ -132,6 +146,7 @@ class BalanceService:
             viewer_member_id=viewer.id if viewer else None,
             generated_at=datetime.now(UTC),
             viewer_is_active=viewer.status == MemberStatus.ACTIVE if viewer else True,
+            viewer_is_left=False,
         )
 
     async def list_expenses(
@@ -149,6 +164,8 @@ class BalanceService:
             if loaded is None:
                 return None
             room, viewer = loaded
+            if viewer is not None and viewer.status == MemberStatus.LEFT:
+                raise PermissionDeniedError("Bạn đã rời phòng này.")
             expenses = await uow.expenses.list_by_room(
                 room.id, statuses=LISTED_STATUSES, limit=limit
             )

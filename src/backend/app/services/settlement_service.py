@@ -246,6 +246,8 @@ class SettlementService:
     ) -> SettlementPlan:
         async with self._uow_factory() as uow:
             room, viewer = await _load_room_and_member(uow, telegram_chat_id, telegram_user_id)
+            if viewer.status == MemberStatus.LEFT:
+                raise PermissionDeniedError("Bạn đã rời phòng.")
             net = await uow.ledger.net_balances(room.id)
             repo = _payments(uow)
             in_flight = await repo.list_in_flight_payments_for_room(room.id)

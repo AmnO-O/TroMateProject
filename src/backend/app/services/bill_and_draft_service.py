@@ -1749,6 +1749,8 @@ class BillAndDraftService:
             room, viewer = await self._load_room_and_member(
                 uow, chat_id, telegram_user_id, require_active=False
             )
+            if viewer.status == MemberStatus.LEFT:
+                raise PermissionDeniedError("Bạn đã rời phòng này.")
 
             history_limited = False
             settled_since: datetime | None = None

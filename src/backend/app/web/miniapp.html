@@ -928,7 +928,7 @@
       #draft-splits label { grid-template-columns: auto 1fr minmax(80px, 35%); align-items: center; }
       #draft-cancel { width: 100%; min-height: 44px; padding: 11px 16px; border-radius: 14px; margin-top: 8px; background: transparent; color: var(--text-ink); border: 1px solid var(--border-default); }
       #draft-form .entered { border-color: var(--brand, #1f6f68) !important; }
-      #draft-form .note { color: var(--text-muted); font-size: 13px; white-space: pre-line; }
+      #draft-form .note, #invoice-form .note { color: var(--text-muted); font-size: 13px; white-space: pre-line; margin: 8px 0 0; }
       #draft-form input:invalid, #invoice-form.scanned input:invalid { outline: 2px solid #d9822b; }
       .receipt-photo { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; }
 
@@ -1042,11 +1042,21 @@
       #expense-time { margin: 0 0 14px; color: var(--text-muted); font-size: 14px; }
       #expense-changes { display: block; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
       :is(#expense-time, #expense-changes):empty { display: none; }
-      #expense-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+      #expense-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
       #expense-actions button, #expense-submit {
-        border: 0; border-radius: 10px; background: var(--brand-teal); color: var(--text-on-primary);
-        padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer;
+        border: 0; border-radius: 14px; background: var(--brand-teal); color: var(--text-on-primary);
+        min-height: 44px; padding: 11px 16px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
       }
+      #expense-actions button { flex: 1 1 120px; }
+      #expense-actions button[data-action="reject"],
+      #expense-actions button[data-action="cancel"] {
+        background: var(--status-red-soft); color: var(--status-red); border: 1px solid #f2c4c0;
+      }
+      #expense-actions button[data-action="edit"],
+      #expense-actions button[data-action="addreason"] {
+        background: var(--brand-teal-soft); color: var(--brand-teal);
+      }
+      #expense-submit { width: 100%; }
       #expense-form button:disabled { opacity: 0.55; cursor: not-allowed; }
     </style>
   </head>
@@ -1483,7 +1493,7 @@
             <span id="category-count" class="chip neutral">0</span>
           </div>
           <ul id="category-manage-list" class="list settings-cat-list"></ul>
-          <p id="category-note" class="card-caption"></p>
+          <p id="category-note" class="card-caption settings-gap"></p>
           <form id="category-add-form" class="settings-form settings-gap" hidden novalidate>
             <label for="category-add-name">Thêm danh mục tùy chỉnh</label>
             <div class="settings-inline">
@@ -1501,7 +1511,7 @@
             <span id="member-count" class="chip neutral">0</span>
           </div>
           <ul id="member-list" class="list"></ul>
-          <p id="member-note" class="card-caption"></p>
+          <p id="member-note" class="card-caption settings-gap"></p>
           <div id="rep-transfer"></div>
           <div id="leave-room"></div>
           <p id="member-feedback" class="notice-text settings-gap" role="status" tabindex="-1" hidden></p>
@@ -2012,6 +2022,7 @@
         if (s?.chat?.id != null) return String(s.chat.id);
         const param = s?.start_param || "";
         if (param.startsWith("room_")) return param.slice(5);
+        if (param.startsWith("settings_")) return param.slice(9);
         if (param.startsWith("expense_") || param.startsWith("draft_") || param.startsWith("pay_")) {
           return param.split("_")[2] || "";
         }
@@ -2284,11 +2295,12 @@
             return;
           }
           state.balance = balance;
-          // /balance still returns the room for a member who left: do not render the room
-          // dashboard or the settings entry for them; show the left-room notice instead.
-          if (balance.room && balance.viewer_active === false) {
+          // /balance still returns the room for a member who fully LEFT: show the left-room
+          // notice instead of the dashboard. LEFT_PENDING_SETTLEMENT can still view balances
+          // and pay their remaining debt, with only room settings hidden.
+          if (balance.room && balance.viewer_left === true) {
             state.openSettingsOnLoad = false;
-            document.getElementById("left-room-title").textContent = `Bạn đã rời phòng ${balance.room.name}`;
+            document.getElementById("left-room-title").textContent = `Bạn đã rời ${roomLabel(balance.room.name)}`;
             document.getElementById("bank-card").hidden = true;
             renderHeader(session, balance);
             leftRoomCard.hidden = false;
@@ -2331,11 +2343,12 @@
           newExpenseHint.hidden = !hasRoom;
           if (!hasRoom) categoryCard.hidden = true;
           document.getElementById("expenses-card").hidden = !hasRoom;
-          document.getElementById("open-settings").hidden = !hasRoom;
+          const canOpenSettings = hasRoom && balance.viewer_active !== false;
+          document.getElementById("open-settings").hidden = !canOpenSettings;
           switchTab(state.activeTab);
           if (state.openSettingsOnLoad) {
             state.openSettingsOnLoad = false;
-            if (hasRoom) openSettings();
+            if (canOpenSettings) openSettings();
           }
           if (state.payTargetHex) {
             const targetRow = transfersEl.querySelector('[data-pay-target="true"]');
@@ -2479,6 +2492,7 @@
             for (const [key, permitted] of Object.entries(allowed)) {
               if (!permitted) continue;
               const button = document.createElement("button");
+              button.dataset.action = key;
               button.textContent = labels[key];
               button.onclick = () => {
                 if (stale || intent !== "review") {
@@ -2813,11 +2827,18 @@
             button.title = "Chép " + label.toLowerCase();
             button.innerHTML = copySvg + '<span class="sr-only">Chép</span>';
             button.setAttribute("aria-label", "Chép " + label.toLowerCase());
+            let resetTimer = 0;
             button.onclick = async () => {
               try {
                 await navigator.clipboard.writeText(String(copy));
+                clearTimeout(resetTimer);
                 button.classList.add("copied");
                 button.innerHTML = checkSvg + '<span class="sr-only">Đã chép</span>';
+                resetTimer = setTimeout(() => {
+                  if (!button.isConnected) return;
+                  button.classList.remove("copied");
+                  button.innerHTML = copySvg + '<span class="sr-only">Chép</span>';
+                }, 3000);
               } catch {
                 paymentNotice("Không chép được. Hãy nhấn giữ để chọn và chép.");
               }
@@ -3149,13 +3170,73 @@
         }
         form.oninput = reset;
         for (const [key, label] of Object.entries(utilities)) {
+          const unit = key === "water" ? "m³" : "kWh";
           const block = document.createElement("fieldset");
           block.innerHTML = `<legend>${label}</legend>
+            <label>Ảnh công tơ ${label.toLowerCase()} (tùy chọn)<input type="file" id="${key}-meter-photo" accept="image/jpeg,image/png,image/webp"></label>
+            <img id="${key}-meter-image" class="receipt-photo" style="max-height:220px" alt="Ảnh công tơ ${label.toLowerCase()}" hidden>
+            <button type="button" id="${key}-meter-scan" hidden>Đọc chỉ số ${label.toLowerCase()} từ ảnh (1 lượt quét)</button>
+            <p id="${key}-meter-status" class="note" role="status" hidden></p>
             <label>Số tiền (đ, bỏ trống để tính từ chỉ số)<input name="${key}_amount" type="number" min="0"></label>
             <label>Chỉ số cũ<input name="${key}_previous" type="number" min="0"></label>
             <label>Chỉ số mới<input name="${key}_current" type="number" min="0"></label>
-            <label>Đơn giá (đ/${key === "water" ? "m³" : "kWh"})<input name="${key}_unit_price" type="number" min="1"></label>`;
+            <label>Đơn giá (đ/${unit})<input name="${key}_unit_price" type="number" min="1"></label>`;
           form.querySelector("#utilities").append(block);
+          const meterPhoto = block.querySelector(`#${key}-meter-photo`);
+          const meterImg = block.querySelector(`#${key}-meter-image`);
+          const meterBtn = block.querySelector(`#${key}-meter-scan`);
+          const meterStatus = block.querySelector(`#${key}-meter-status`);
+          meterPhoto.onchange = () => {
+            URL.revokeObjectURL(meterImg.src);
+            meterBtn.hidden = meterImg.hidden = !meterPhoto.files.length;
+            meterStatus.hidden = true;
+            meterStatus.textContent = "";
+            if (meterPhoto.files.length) meterImg.src = URL.createObjectURL(meterPhoto.files[0]);
+          };
+          meterBtn.onclick = async () => {
+            if (!fields.period.reportValidity()) return;
+            const body = new FormData();
+            body.append("utility_type", key.toUpperCase());
+            body.append("billing_period", fields.period.value);
+            body.append("file", meterPhoto.files[0]);
+            reset();
+            meterStatus.hidden = false;
+            meterStatus.textContent = `Đang đọc chỉ số ${label.toLowerCase()}...`;
+            form.inert = true;
+            try {
+              const {scan} = await readJson(await api("/bills/meter-scan", {method:"POST", body}));
+              const failed = {
+                UNREADABLE: `Không đọc được mặt công tơ ${label.toLowerCase()}. Hãy chụp thẳng, đủ sáng hoặc nhập chỉ số bằng tay.`,
+                NOT_EXPENSE_DOC: `Ảnh không phải công tơ ${label.toLowerCase()}. Hãy chọn lại ảnh hoặc nhập tay.`,
+              }[scan.status];
+              if (!failed) {
+                if (scan.curr_reading != null) fields[key+"_current"].value = scan.curr_reading;
+                if (scan.prev_reading != null) fields[key+"_previous"].value = scan.prev_reading;
+                if (scan.unit_price != null && !fields[key+"_unit_price"].value) fields[key+"_unit_price"].value = scan.unit_price;
+                fields[key+"_amount"].value = "";
+                form.classList.add("scanned");
+              }
+              const summary = [];
+              if (failed) {
+                summary.push(failed);
+              } else {
+                const head = [`Đã đọc chỉ số mới: ${scan.curr_reading ?? "—"} ${unit}`];
+                if (scan.consumption != null) head.push(`Tiêu thụ ${scan.consumption} ${unit}`);
+                if (scan.calculated_total != null) head.push(`Tạm tính ${formatAmount(scan.calculated_total, false)}`);
+                summary.push(head.join(" · ") + ".");
+                if (scan.invalid_reading) summary.push("⚠️ Chỉ số mới nhỏ hơn chỉ số cũ — hãy kiểm tra lại.");
+                if (scan.missing_prev_reading) summary.push("Nhập thêm chỉ số cũ để tính tiền tự động.");
+                if (scan.missing_unit_price) summary.push(`Nhập đơn giá ${label.toLowerCase()} (đ/${unit}) để tính tiền tự động.`);
+              }
+              for (const w of scan.warnings || []) summary.push("⚠️ " + w);
+              if (scan.scans_remaining != null) summary.push(`Còn ${scan.scans_remaining} lượt quét trong tháng.`);
+              meterStatus.textContent = summary.join("\n");
+            } catch (error) {
+              meterStatus.textContent = error.message || `Không đọc được ảnh công tơ ${label.toLowerCase()}.`;
+            } finally {
+              form.inert = false;
+            }
+          };
           const price = fields[key+"_unit_price"];
           price.placeholder = room[key+"_price"] || "Nhập khi tính từ chỉ số";
           const save = document.createElement("button");
@@ -3306,7 +3387,15 @@
         categoryEdit: null,
         changeFormOpen: false,
         repTransferOpen: false,
+        transferMemberId: "",
+        transferConfirm: false,
         leaveOpen: false,
+        leaveSuccessorId: "",
+        proposalDays: "",
+        proposalHours: "",
+        proposalMinutes: "",
+        changeReason: "",
+        seq: 0,
       };
 
       function mk(tag, className, text) {
@@ -3324,6 +3413,11 @@
           for (const [key, value] of Object.entries(data)) button.dataset[key] = value;
         }
         return button;
+      }
+
+      function roomLabel(name) {
+        const clean = String(name || "").trim();
+        return /^phòng\b/i.test(clean) ? clean : `phòng ${clean}`;
       }
 
       function formatWindow(minutes) {
@@ -3379,7 +3473,14 @@
         settingsUi.categoryEdit = null;
         settingsUi.changeFormOpen = false;
         settingsUi.repTransferOpen = false;
+        settingsUi.transferMemberId = "";
+        settingsUi.transferConfirm = false;
         settingsUi.leaveOpen = false;
+        settingsUi.leaveSuccessorId = "";
+        settingsUi.proposalDays = "";
+        settingsUi.proposalHours = "";
+        settingsUi.proposalMinutes = "";
+        settingsUi.changeReason = "";
         document.getElementById("settings-left").hidden = true;
         document.getElementById("settings-body").hidden = true;
         clearSettingsNotices();
@@ -3392,12 +3493,14 @@
 
       function closeSettings() {
         state.settingsOpen = false;
+        settingsUi.seq += 1;
         settingsScreen.hidden = true;
         document.getElementById("dashboard-screen").hidden = false;
         load();
       }
 
       async function loadSettings() {
+        const seq = ++settingsUi.seq;
         const loading = document.getElementById("settings-loading");
         const body = document.getElementById("settings-body");
         const errorBox = document.getElementById("settings-error");
@@ -3409,7 +3512,7 @@
             api("/rooms/current").then(readJson),
             api("/categories").then(readJson),
           ]);
-          if (!state.settingsOpen) return;
+          if (!state.settingsOpen || seq !== settingsUi.seq) return;
           state.settings = overview;
           state.categories = categories?.categories || [];
           loading.hidden = true;
@@ -3417,7 +3520,7 @@
           renderSettings();
           if (firstLoad) document.getElementById("settings-title").focus({ preventScroll: true });
         } catch (error) {
-          if (!state.settingsOpen) return;
+          if (!state.settingsOpen || seq !== settingsUi.seq) return;
           if (error.status === 403) {
             // The viewer is no longer an active member: show the dashboard's left-room notice
             // instead of a retry-only error screen.
@@ -3505,7 +3608,7 @@
         const s = state.settings;
         const panel = mk("div", "settings-panel");
         const head = mk("div", "settings-panel-head");
-        head.append(mk("h3", "", "Bình chọn thời gian tự động xác nhận"), makeChip("Đang mở", "amber"));
+        head.append(mk("h3", "", "Bình chọn thời gian tự xác nhận"), makeChip("Đang mở", "amber"));
         const pct = vote.active_member_count > 0 ? Math.round((vote.voted_member_count / vote.active_member_count) * 100) : 0;
         panel.append(
           head,
@@ -3556,6 +3659,8 @@
         daysInput.step = "1";
         daysInput.inputMode = "numeric";
         daysInput.placeholder = "0";
+        daysInput.value = settingsUi.proposalDays;
+        daysInput.oninput = () => { settingsUi.proposalDays = daysInput.value; };
         const hoursLabel = mk("label", "", "Giờ");
         const hoursInput = mk("input");
         hoursInput.id = "proposal-hours";
@@ -3565,9 +3670,27 @@
         hoursInput.step = "1";
         hoursInput.inputMode = "numeric";
         hoursInput.placeholder = "0";
+        hoursInput.value = settingsUi.proposalHours;
+        hoursInput.oninput = () => { settingsUi.proposalHours = hoursInput.value; };
         daysLabel.appendChild(daysInput);
         hoursLabel.appendChild(hoursInput);
         row2.append(daysLabel, hoursLabel);
+        if (s.review_window_min_minutes < 60 || s.review_window_min_minutes % 60 !== 0) {
+          row2.style.gridTemplateColumns = "repeat(3, 1fr)";
+          const minsLabel = mk("label", "", "Phút");
+          const minsInput = mk("input");
+          minsInput.id = "proposal-minutes";
+          minsInput.type = "number";
+          minsInput.min = "0";
+          minsInput.max = "59";
+          minsInput.step = "1";
+          minsInput.inputMode = "numeric";
+          minsInput.placeholder = "0";
+          minsInput.value = settingsUi.proposalMinutes;
+          minsInput.oninput = () => { settingsUi.proposalMinutes = minsInput.value; };
+          minsLabel.appendChild(minsInput);
+          row2.appendChild(minsLabel);
+        }
         const send = mk("button", "btn-secondary", "Gửi đề xuất");
         send.type = "submit";
         const err = mk("p", "settings-error");
@@ -3651,6 +3774,8 @@
         reason.maxLength = 500;
         reason.rows = 2;
         reason.placeholder = "Ví dụ: Phòng cần duyệt nhanh hơn khi đi chợ.";
+        reason.value = settingsUi.changeReason;
+        reason.oninput = () => { settingsUi.changeReason = reason.value; };
         label.appendChild(reason);
         const actions = mk("div", "settings-actions");
         const send = mk("button", "btn-primary", "Gửi đề xuất");
@@ -3805,15 +3930,32 @@
           option.value = member.member_id;
           select.appendChild(option);
         }
+        const validSelected = others.some((m) => m.member_id === settingsUi.transferMemberId);
+        select.value = validSelected ? settingsUi.transferMemberId : others[0].member_id;
+        settingsUi.transferMemberId = select.value;
+        if (!validSelected) settingsUi.transferConfirm = false;
+        select.onchange = () => {
+          settingsUi.transferMemberId = select.value;
+          if (settingsUi.transferConfirm) {
+            settingsUi.transferConfirm = false;
+            renderMemberCard();
+          }
+        };
         label.appendChild(select);
         const actions = mk("div", "settings-actions");
-        const submit = mk("button", "btn-primary", "Chuyển quyền");
+        const targetMember = others.find((m) => m.member_id === select.value) || others[0];
+        const targetName = targetMember.display_name || targetMember.username || "thành viên này";
+        const submit = mk("button", "btn-primary", settingsUi.transferConfirm ? "Xác nhận chuyển quyền" : "Chuyển quyền");
         submit.type = "submit";
         actions.append(submit, actionBtn("Hủy", "btn-secondary", "close-transfer"));
         const err = mk("p", "settings-error");
         err.id = "transfer-error";
         err.setAttribute("role", "alert");
-        form.append(label, actions, err);
+        form.append(label);
+        if (settingsUi.transferConfirm) {
+          form.append(mk("p", "card-caption", `Xác nhận chuyển quyền Trưởng phòng cho ${targetName}? Bạn sẽ thành thành viên thường ngay lập tức.`));
+        }
+        form.append(actions, err);
         panel.append(form, mk("p", "card-caption", "Người nhận thành Trưởng phòng ngay. Bạn trở thành thành viên thường. Chỉ làm khi đã thống nhất với người nhận."));
         return panel;
       }
@@ -3822,7 +3964,7 @@
         const s = state.settings;
         const isRep = s.viewer_role === "ROOM_REP";
         const panel = mk("div", "settings-panel danger");
-        panel.appendChild(mk("h3", "", `Rời khỏi phòng ${s.name}?`));
+        panel.appendChild(mk("h3", "", `Rời khỏi ${roomLabel(s.name)}?`));
         const form = mk("form", "settings-form");
         form.id = "leave-form";
         form.noValidate = true;
@@ -3836,6 +3978,11 @@
             option.value = member.member_id;
             select.appendChild(option);
           }
+          if (others.some((m) => m.member_id === settingsUi.leaveSuccessorId)) {
+            select.value = settingsUi.leaveSuccessorId;
+          }
+          settingsUi.leaveSuccessorId = select.value;
+          select.onchange = () => { settingsUi.leaveSuccessorId = select.value; };
           label.appendChild(select);
           form.append(label, mk("p", "card-caption", "Bạn là Trưởng phòng. Người được chọn nhận quyền Trưởng phòng ngay khi bạn rời."));
         } else if (!others.length) {
@@ -3871,11 +4018,24 @@
         errEl.textContent = "";
         const days = Number(document.getElementById("proposal-days").value || "0");
         const hours = Number(document.getElementById("proposal-hours").value || "0");
-        if (!Number.isInteger(days) || !Number.isInteger(hours) || days < 0 || hours < 0 || hours > 23) {
-          errEl.textContent = "Nhập số ngày và số giờ nguyên không âm (giờ từ 0 đến 23).";
+        const minsEl = document.getElementById("proposal-minutes");
+        const mins = minsEl ? Number(minsEl.value || "0") : 0;
+        if (
+          !Number.isInteger(days) ||
+          !Number.isInteger(hours) ||
+          !Number.isInteger(mins) ||
+          days < 0 ||
+          hours < 0 ||
+          hours > 23 ||
+          mins < 0 ||
+          mins > 59
+        ) {
+          errEl.textContent = minsEl
+            ? "Nhập số ngày, giờ (0–23) và phút (0–59) nguyên không âm."
+            : "Nhập số ngày và số giờ nguyên không âm (giờ từ 0 đến 23).";
           return;
         }
-        const minutes = days * 1440 + hours * 60;
+        const minutes = days * 1440 + hours * 60 + mins;
         if (minutes < s.review_window_min_minutes || minutes > s.review_window_max_minutes) {
           errEl.textContent = `Thời gian tự động xác nhận phải từ ${formatWindow(s.review_window_min_minutes)} đến ${formatWindow(s.review_window_max_minutes)}.`;
           return;
@@ -3884,6 +4044,9 @@
         try {
           const res = await api("/window-vote/proposals", { method: "POST", body: JSON.stringify({ proposed_minutes: minutes }) });
           const data = await readJson(res);
+          settingsUi.proposalDays = "";
+          settingsUi.proposalHours = "";
+          settingsUi.proposalMinutes = "";
           await loadSettings();
           if (!state.settingsOpen) return;
           let text;
@@ -3914,6 +4077,7 @@
           const res = await api("/window-change-request", { method: "POST", body: JSON.stringify({ reason: reason || null }) });
           const data = await readJson(res);
           settingsUi.changeFormOpen = false;
+          settingsUi.changeReason = "";
           await loadSettings();
           if (!state.settingsOpen) return;
           settingsNotice(
@@ -3990,12 +4154,22 @@
           errEl.textContent = "Chọn một thành viên.";
           return;
         }
+        settingsUi.transferMemberId = memberId;
+        if (!settingsUi.transferConfirm) {
+          settingsUi.transferConfirm = true;
+          renderMemberCard();
+          const btn = document.querySelector('#transfer-form button[type="submit"]');
+          if (btn) btn.focus();
+          return;
+        }
         formBusy(form, true);
         try {
           const res = await api("/room/transfer-rep", { method: "POST", body: JSON.stringify({ new_rep_member_id: memberId }) });
           const data = await readJson(res);
           const name = data?.new_rep?.display_name || data?.new_rep?.username || "thành viên mới";
           settingsUi.repTransferOpen = false;
+          settingsUi.transferMemberId = "";
+          settingsUi.transferConfirm = false;
           await loadSettings();
           if (state.settingsOpen) settingsNotice("member-feedback", `Đã chuyển quyền Trưởng phòng cho ${name}. Bạn giờ là thành viên thường.`, "ok");
         } catch (error) {
@@ -4017,7 +4191,7 @@
           const data = await readJson(res);
           const s = state.settings;
           const newRepId = data?.result?.new_rep_member_id;
-          const parts = [`Bạn đã rời phòng ${s.name}.`];
+          const parts = [`Bạn đã rời ${roomLabel(s.name)}.`];
           if (newRepId) parts.push(`${settingsMember(newRepId)} là Trưởng phòng mới.`);
           else if (s.viewer_role === "ROOM_REP") parts.push("Phòng không còn Trưởng phòng.");
           showLeftState(parts.join(" "));
@@ -4049,6 +4223,8 @@
         }
         if (action === "open-transfer" || action === "close-transfer") {
           settingsUi.repTransferOpen = action === "open-transfer";
+          settingsUi.transferConfirm = false;
+          if (!settingsUi.repTransferOpen) settingsUi.transferMemberId = "";
           renderMemberCard();
           const el = settingsUi.repTransferOpen
             ? document.getElementById("transfer-member")
@@ -4109,6 +4285,8 @@
         if (action === "toggle-ballot") {
           const proposalId = target.dataset.proposal;
           const voted = target.dataset.voted === "1";
+          const voteBtns = [...document.querySelectorAll("#window-vote .vote-btn")];
+          voteBtns.forEach((b) => { b.disabled = true; });
           run(async () => {
             try {
               await api(`/window-vote/ballots/${encodeURIComponent(proposalId)}`, { method: voted ? "DELETE" : "POST" });
@@ -4124,6 +4302,8 @@
               settingsNotice("window-feedback", text, "ok");
             } catch (error) {
               settingsNotice("window-feedback", error.message || "Không cập nhật được phiếu.", "error");
+            } finally {
+              voteBtns.forEach((b) => { if (b.isConnected) b.disabled = false; });
             }
           });
           return;

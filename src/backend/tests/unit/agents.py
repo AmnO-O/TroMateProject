@@ -136,7 +136,7 @@ AGENTS = (
         "Service, API route",
         "Operator sign-in and usage statistics (UC14)",
         ("api/operator.py", "core/operator_auth.py", "services/operator_service.py"),
-        ("test_operator.py",),
+        ("test_operator.py", "test_operator_ui.py"),
         normal="test_service_create_and_login_af01",
         boundary="test_totp_rfc6238_test_vectors_and_drift",
         error="test_operator_token_create_verify_tamper_and_expiry",

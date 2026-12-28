@@ -114,3 +114,60 @@ async def test_history_limit_is_clamped(uow, room, limit, used) -> None:
     uow.rooms.list_categories.return_value = []
     await BalanceService(lambda: uow).list_expenses(CHAT, telegram_user_id=1, limit=limit)
     assert uow.expenses.list_by_room.await_args.kwargs["limit"] == used
+
+
+async def test_left_member_gets_empty_balances_and_no_expenses(uow, room) -> None:
+    room.members[1].status = MemberStatus.LEFT
+    service = BalanceService(lambda: uow)
+    summary = await service.get_room_balances(CHAT, telegram_user_id=2)
+    assert summary is not None
+    assert (
+        summary.viewer_is_active,
+        summary.viewer_is_left,
+        summary.balances,
+        summary.transfers,
+        summary.is_settled,
+    ) == (False, True, (), (), True)
+    uow.ledger.net_balances.assert_not_awaited()
+    with pytest.raises(PermissionDeniedError):
+        await service.list_expenses(CHAT, telegram_user_id=2)
+    uow.expenses.list_by_room.assert_not_awaited()
+
+
+async def test_left_pending_settlement_can_still_view_balances_and_expenses(uow, room) -> None:
+    hao, an, binh = room.members
+    an.status = MemberStatus.LEFT_PENDING_SETTLEMENT
+    uow.ledger.net_balances.return_value = {hao.id: 100_000, an.id: -100_000, binh.id: 0}
+    uow.expenses.list_by_room.return_value = []
+    uow.rooms.list_categories.return_value = []
+    service = BalanceService(lambda: uow)
+    summary = await service.get_room_balances(CHAT, telegram_user_id=2)
+    assert summary is not None
+    assert summary.viewer_is_active is False
+    assert summary.viewer_is_left is False
+    assert len(summary.balances) == 3
+    assert len(summary.transfers) == 1
+    assert await service.list_expenses(CHAT, telegram_user_id=2) == ()
+
+
+async def test_left_member_blocked_on_ledger_settlement_and_not_reactivated(uow, room) -> None:
+    from app.services.bill_and_draft_service import BillAndDraftService
+    from app.services.room_service import RoomService
+    from app.services.settlement_service import SettlementService
+
+    left_member = room.members[1]
+    left_member.status = MemberStatus.LEFT
+
+    with pytest.raises(PermissionDeniedError):
+        await BillAndDraftService(uow_factory=lambda: uow).get_filtered_ledger(CHAT, 2)
+    with pytest.raises(PermissionDeniedError):
+        await SettlementService(uow_factory=lambda: uow).get_settlement_plan(CHAT, 2)
+
+    await RoomService(lambda: uow).register_member(
+        telegram_chat_id=CHAT,
+        chat_title="P302",
+        telegram_user_id=2,
+        display_name="an",
+        reactivate=False,
+    )
+    assert left_member.status == MemberStatus.LEFT

@@ -424,6 +424,7 @@ class AiogramEngine(BotEngine):
                 telegram_user_id=message.from_user.id,
                 display_name=message.from_user.full_name,
                 username=message.from_user.username,
+                reactivate=False,
             )
 
     async def _record_usage_event(
