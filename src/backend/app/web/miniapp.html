@@ -928,9 +928,16 @@
       #draft-splits label { grid-template-columns: auto 1fr minmax(80px, 35%); align-items: center; }
       #draft-cancel { width: 100%; min-height: 44px; padding: 11px 16px; border-radius: 14px; margin-top: 8px; background: transparent; color: var(--text-ink); border: 1px solid var(--border-default); }
       #draft-form .entered { border-color: var(--brand, #1f6f68) !important; }
-      #draft-form .note, #invoice-form .note { color: var(--text-muted); font-size: 13px; white-space: pre-line; margin: 8px 0 0; }
+      #draft-form .note, #invoice-form .note {
+        color: var(--text-ink); font-size: 13px; line-height: 1.45; white-space: pre-line;
+        margin: 8px 0 0; padding: 8px 10px; border-radius: 10px;
+        background: var(--brand-teal-soft); border: 1px solid #c8dfd9;
+      }
+      #invoice-form .invoice-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      #invoice-form .invoice-pair label { margin: 6px 0; }
+      #invoice-form .meter-scan-btn { width: 100%; margin-top: 6px; }
       #draft-form input:invalid, #invoice-form.scanned input:invalid { outline: 2px solid #d9822b; }
-      .receipt-photo { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; }
+      .receipt-photo { display: block; max-width: 100%; width: auto; max-height: 220px; object-fit: contain; border-radius: 12px; margin: 8px auto; }
 
       /* Room settings screen: UC12 categories, UC13 window vote, UC15 change request, BR09/BR12 members */
       .settings-entry { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -3174,12 +3181,14 @@
           const block = document.createElement("fieldset");
           block.innerHTML = `<legend>${label}</legend>
             <label>Ảnh công tơ ${label.toLowerCase()} (tùy chọn)<input type="file" id="${key}-meter-photo" accept="image/jpeg,image/png,image/webp"></label>
-            <img id="${key}-meter-image" class="receipt-photo" style="max-height:220px" alt="Ảnh công tơ ${label.toLowerCase()}" hidden>
-            <button type="button" id="${key}-meter-scan" hidden>Đọc chỉ số ${label.toLowerCase()} từ ảnh (1 lượt quét)</button>
+            <img id="${key}-meter-image" class="receipt-photo" alt="Ảnh công tơ ${label.toLowerCase()}" hidden>
+            <button type="button" id="${key}-meter-scan" class="meter-scan-btn" hidden>Đọc chỉ số ${label.toLowerCase()} từ ảnh (1 lượt quét)</button>
             <p id="${key}-meter-status" class="note" role="status" hidden></p>
             <label>Số tiền (đ, bỏ trống để tính từ chỉ số)<input name="${key}_amount" type="number" min="0"></label>
-            <label>Chỉ số cũ<input name="${key}_previous" type="number" min="0"></label>
-            <label>Chỉ số mới<input name="${key}_current" type="number" min="0"></label>
+            <div class="invoice-pair">
+              <label>Chỉ số cũ<input name="${key}_previous" type="number" min="0"></label>
+              <label>Chỉ số mới<input name="${key}_current" type="number" min="0"></label>
+            </div>
             <label>Đơn giá (đ/${unit})<input name="${key}_unit_price" type="number" min="1"></label>`;
           form.querySelector("#utilities").append(block);
           const meterPhoto = block.querySelector(`#${key}-meter-photo`);
