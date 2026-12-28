@@ -38,7 +38,7 @@
 **Speaker:** Phạm Hữu Nam (`24125015` · UI/UX & Mini App Developer)
 
 ### Slide 05 — Eleven Active Use Cases Frozen for PA5; Four Secondary Modules Deferred (`3:00 – 3:45` · `0:45`)
-> Building on our final Use-Case Specification, we kept our release scope focused—locking **eleven core use cases** around three loops instead of stretching thin across every idea:
+> Building on our final Use-Case Specification, we kept our release scope focused—locking **eleven core use cases** across the three stages of an expense instead of stretching thin across every idea:
 > - **Capture:** Natural-language chat logging, receipt photo OCR, Vietnamese split parsing, and utility or landlord invoices.
 > - **Verify:** Role-based peer review—Agree, Reject with a required reason, or Edit—paired with deadline auto-confirmation.
 > - **Settle and Inspect:** Minimum-transfer debt simplification, two-way debt settlement, dynamic EMVCo VietQR generation, scheduled 24- and 48-hour reminders, and our three-tab Mini App ledger.  

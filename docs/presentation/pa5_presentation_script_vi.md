@@ -38,7 +38,7 @@
 **Người trình bày:** Phạm Hữu Nam (`24125015` · UI/UX & Mini App Developer)
 
 ### Slide 05 — Chốt mười một Use Case cốt lõi cho PA5 và chủ động hoãn bốn mô-đun phụ (`3:00 – 3:45` · `0:45`)
-> Dựa trên bản Đặc tả Use-Case cuối cùng, nhóm giữ phạm vi phát hành thật tập trung — chốt **mười một use case cốt lõi** xoay quanh ba vòng lặp thay vì dàn trải mỏng:
+> Dựa trên bản Đặc tả Use-Case cuối cùng, nhóm giữ phạm vi phát hành thật tập trung — chốt **mười một use case cốt lõi** đi qua ba giai đoạn của một khoản chi thay vì dàn trải mỏng:
 > - **Ghi nhận:** Ghi chi tiêu qua chat tự nhiên, đọc ảnh hóa đơn bằng OCR, tách phần chia tiếng Việt, và lập hóa đơn điện nước hoặc tiền nhà chủ trọ.
 > - **Đối soát:** Thành viên duyệt Đồng ý, Từ chối kèm lý do bắt buộc, hoặc Chỉnh sửa — kết hợp tự động xác nhận khi hết hạn chờ.
 > - **Quyết toán & Theo dõi:** Tối giản số giao dịch chuyển khoản, thanh toán xác nhận hai chiều, sinh mã EMVCo VietQR động, nhắc nợ lịch sự ở mốc 24 giờ và 48 giờ, cùng sổ cái Mini App ba tab.  
