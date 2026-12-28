@@ -935,7 +935,10 @@
       }
       #invoice-form .invoice-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
       #invoice-form .invoice-pair label { margin: 6px 0; }
-      #invoice-form .meter-scan-btn { width: 100%; margin-top: 6px; }
+      #invoice-form .meter-scan-btn { width: 100%; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+      #invoice-form fieldset.is-scanning { opacity: 0.6; transition: opacity .15s ease; }
+      .btn-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin .7s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
       #draft-form input:invalid, #invoice-form.scanned input:invalid { outline: 2px solid #d9822b; }
       .receipt-photo { display: block; max-width: 100%; width: auto; max-height: 220px; object-fit: contain; border-radius: 12px; margin: 8px auto; }
 
@@ -3205,6 +3208,9 @@
             body.append("billing_period", fields.period.value);
             body.append("file", meterPhoto.files[0]);
             reset();
+            const defaultBtnText = meterBtn.textContent;
+            meterBtn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> Đang đọc chỉ số ${label.toLowerCase()}...`;
+            block.classList.add("is-scanning");
             meterStatus.hidden = false;
             meterStatus.textContent = `Đang đọc chỉ số ${label.toLowerCase()}...`;
             form.inert = true;
@@ -3239,6 +3245,8 @@
             } catch (error) {
               meterStatus.textContent = error.message || `Không đọc được ảnh công tơ ${label.toLowerCase()}.`;
             } finally {
+              block.classList.remove("is-scanning");
+              meterBtn.textContent = defaultBtnText;
               form.inert = false;
             }
           };
