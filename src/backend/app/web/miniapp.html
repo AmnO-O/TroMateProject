@@ -1577,6 +1577,7 @@
         categories: [],
         settingsOpen: false,
         openSettingsOnLoad: false,
+        deepLinkHandled: false,
         expenses: [],
         filters: {
           days: "30",
@@ -2255,9 +2256,11 @@
           state.activeTab = "balance";
           state.payTargetHex = (targetHex || "").replace(/-/g, "").toLowerCase();
         }
-        if (session.start_param?.startsWith("settings_")) {
+        // The session repeats the same start_param on every load: open the deep link only once.
+        if (session.start_param?.startsWith("settings_") && !state.deepLinkHandled) {
           state.openSettingsOnLoad = true;
         }
+        state.deepLinkHandled = true;
 
         setRaw(session);
         setStatus("Đã xác thực", "ok");
@@ -2310,9 +2313,9 @@
           document.getElementById("expenses-card").hidden = !hasRoom;
           document.getElementById("open-settings").hidden = !hasRoom;
           switchTab(state.activeTab);
-          if (state.openSettingsOnLoad && hasRoom) {
+          if (state.openSettingsOnLoad) {
             state.openSettingsOnLoad = false;
-            openSettings();
+            if (hasRoom) openSettings();
           }
           if (state.payTargetHex) {
             const targetRow = transfersEl.querySelector('[data-pay-target="true"]');
@@ -3339,6 +3342,12 @@
         form.querySelectorAll("button").forEach((b) => { b.disabled = busy; });
       }
 
+      function clearSettingsNotices() {
+        for (const id of ["window-feedback", "category-feedback", "member-feedback"]) {
+          settingsNotice(id, "", "");
+        }
+      }
+
       function openSettings() {
         state.settingsOpen = true;
         settingsUi.categoryEdit = null;
@@ -3347,9 +3356,7 @@
         settingsUi.leaveOpen = false;
         document.getElementById("settings-left").hidden = true;
         document.getElementById("settings-body").hidden = true;
-        for (const id of ["window-feedback", "category-feedback", "member-feedback"]) {
-          settingsNotice(id, "", "");
-        }
+        clearSettingsNotices();
         document.getElementById("dashboard-screen").hidden = true;
         settingsScreen.hidden = false;
         window.scrollTo(0, 0);
@@ -3823,6 +3830,7 @@
 
       async function submitProposal(form) {
         if (form.dataset.busy === "1") return;
+        clearSettingsNotices();
         const s = state.settings;
         const errEl = document.getElementById("proposal-error");
         errEl.textContent = "";
@@ -3862,6 +3870,7 @@
 
       async function submitChangeRequest(form) {
         if (form.dataset.busy === "1") return;
+        clearSettingsNotices();
         const errEl = document.getElementById("change-error");
         errEl.textContent = "";
         const reason = document.getElementById("change-reason").value.trim();
@@ -3886,6 +3895,7 @@
 
       async function submitCategoryAdd(form) {
         if (form.dataset.busy === "1") return;
+        clearSettingsNotices();
         const input = document.getElementById("category-add-name");
         const errEl = document.getElementById("category-add-error");
         errEl.textContent = "";
@@ -3911,6 +3921,7 @@
 
       async function submitCategoryRename(form) {
         if (form.dataset.busy === "1") return;
+        clearSettingsNotices();
         const categoryId = form.dataset.category;
         const input = document.getElementById("rename-category-input");
         const errEl = document.getElementById("rename-category-error");
@@ -3936,6 +3947,7 @@
 
       async function submitTransfer(form) {
         if (form.dataset.busy === "1") return;
+        clearSettingsNotices();
         const errEl = document.getElementById("transfer-error");
         errEl.textContent = "";
         const memberId = document.getElementById("transfer-member").value;
@@ -3959,6 +3971,7 @@
 
       async function submitLeave(form) {
         if (form.dataset.busy === "1") return;
+        clearSettingsNotices();
         const errEl = document.getElementById("leave-error");
         errEl.textContent = "";
         const select = document.getElementById("leave-successor");
@@ -4041,6 +4054,7 @@
           return;
         }
         const run = (fn) => {
+          clearSettingsNotices();
           target.disabled = true;
           fn().finally(() => { if (target.isConnected) target.disabled = false; });
         };
