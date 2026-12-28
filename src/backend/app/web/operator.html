@@ -1,0 +1,3079 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#1f6f68" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="TroMate Operator — thống kê sử dụng tổng hợp, không có dữ liệu cá nhân." />
+    <title>TroMate Operator — Thống kê sử dụng</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6f68'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='700' text-anchor='middle' fill='%23fff'%3ET%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #f8f5f0;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f4f0e9;
+        --border-default: #ece5da;
+        --border-strong: #d9cfc0;
+        --text-ink: #1e2b2a;
+        --text-muted: #61645f;
+        --text-on-primary: #ffffff;
+        --icon-bg: #f1ece4;
+        --brand-teal: #1f6f68;
+        --brand-teal-hover: #185a54;
+        --brand-teal-soft: #e2eeeb;
+        --brand-teal-ink: #164f4a;
+        --status-orange: #bf5520;
+        --status-orange-text: #a8481a;
+        --status-orange-soft: #fbe7db;
+        --status-amber: #8a6100;
+        --status-amber-soft: #fbf0c9;
+        --status-green: #2e7d4f;
+        --status-green-text: #276b45;
+        --status-green-soft: #e1f0e5;
+        --status-green-border: #cde5d4;
+        --status-red: #b3261e;
+        --status-red-soft: #fbe4e1;
+        --status-red-border: #f2c4c0;
+        --chart-teal-4: #b3d4cf;
+        --chart-teal-3: #7fb3ac;
+        --chart-teal-2: #4e948c;
+        --chart-teal-1: #1f6f68;
+        --bar-zero: #d8cdbd;
+        --radius-card: 20px;
+        --font: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg-canvas);
+        color: var(--text-ink);
+        font-family: var(--font);
+        font-size: 15px;
+        line-height: 1.5;
+        text-wrap: pretty;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+
+      .icon {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 8px;
+        z-index: 100;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: var(--brand-teal);
+        color: var(--text-on-primary);
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .skip-link:focus {
+        left: 12px;
+      }
+
+      :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+        outline: 2px solid var(--brand-teal);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+        font-size: 0.92em;
+        overflow-wrap: anywhere;
+      }
+
+      /* ---------- Top bar ---------- */
+      .topbar {
+        background: var(--bg-surface);
+        border-bottom: 1px solid var(--border-default);
+      }
+
+      .topbar-inner {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .logo {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: var(--brand-teal);
+        color: var(--text-on-primary);
+        font-size: 19px;
+        font-weight: 800;
+      }
+
+      .brand-name {
+        font-size: 16px;
+        line-height: 22px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+
+      .brand-sub {
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+      }
+
+      .session {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .operator-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 220px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--icon-bg);
+        color: var(--text-ink);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .operator-chip .icon {
+        width: 15px;
+        height: 15px;
+        color: var(--text-muted);
+      }
+
+      /* ---------- Shell & headings ---------- */
+      .shell {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 28px 24px 48px;
+      }
+
+      .eyebrow {
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--brand-teal);
+      }
+
+      .page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px 24px;
+        margin-bottom: 18px;
+      }
+
+      h1 {
+        margin-top: 4px;
+        font-size: 30px;
+        line-height: 38px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      #dash-title:focus {
+        outline: none;
+      }
+
+      .lead {
+        margin-top: 4px;
+        font-size: 14px;
+        line-height: 21px;
+        color: var(--text-muted);
+      }
+
+      .page-head-side {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .meta {
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- Buttons ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 10px 18px;
+        border: 1px solid transparent;
+        border-radius: 14px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 20px;
+        cursor: pointer;
+        white-space: nowrap;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+
+      .btn .icon {
+        width: 17px;
+        height: 17px;
+      }
+
+      .btn-primary {
+        background: var(--brand-teal);
+        color: var(--text-on-primary);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--brand-teal-hover);
+      }
+
+      .btn-secondary {
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: #d3e5e1;
+      }
+
+      .btn-outline {
+        background: var(--bg-surface);
+        border-color: var(--border-default);
+        color: var(--text-ink);
+        font-size: 13px;
+        min-height: 40px;
+        padding: 8px 14px;
+      }
+
+      .btn-outline:hover:not(:disabled) {
+        background: var(--bg-subtle);
+      }
+
+      .btn-ghost {
+        background: transparent;
+        color: var(--brand-teal);
+      }
+
+      .btn-ghost:hover:not(:disabled) {
+        background: var(--brand-teal-soft);
+      }
+
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-block {
+        width: 100%;
+      }
+
+      /* ---------- Forms ---------- */
+      .field {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .field-label {
+        font-size: 13px;
+        line-height: 18px;
+        font-weight: 600;
+        color: var(--text-ink);
+      }
+
+      .field-hint {
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+      }
+
+      .input,
+      .select {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid var(--border-default);
+        border-radius: 10px;
+        background: var(--bg-surface);
+        color: var(--text-ink);
+        font: inherit;
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      .input::placeholder {
+        color: #8a8d87;
+      }
+
+      .input:hover,
+      .select:hover {
+        border-color: var(--border-strong);
+      }
+
+      .input:focus,
+      .select:focus {
+        outline: none;
+        border-color: var(--brand-teal);
+        box-shadow: 0 0 0 3px rgba(31, 111, 104, 0.16);
+      }
+
+      .input:focus-visible,
+      .select:focus-visible {
+        outline: 2px solid var(--brand-teal);
+        outline-offset: 1px;
+      }
+
+      .input[aria-invalid="true"],
+      .select[aria-invalid="true"] {
+        border-color: var(--status-red);
+      }
+
+      .input-otp {
+        max-width: 190px;
+        text-align: center;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.3em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .input-mono {
+        font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+        font-size: 13px;
+        letter-spacing: -0.01em;
+      }
+
+      .pw-wrap {
+        position: relative;
+        display: block;
+      }
+
+      .pw-wrap .input {
+        padding-right: 48px;
+      }
+
+      .pw-toggle {
+        position: absolute;
+        top: 50%;
+        right: 4px;
+        transform: translateY(-50%);
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+      }
+
+      .pw-toggle:hover {
+        background: var(--bg-subtle);
+        color: var(--text-ink);
+      }
+
+      /* ---------- Alerts ---------- */
+      .alert {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+        border-radius: 14px;
+        font-size: 13.5px;
+        line-height: 20px;
+      }
+
+      .alert .icon {
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+      }
+
+      .alert-error {
+        background: var(--status-red-soft);
+        border: 1px solid var(--status-red-border);
+        color: var(--status-red);
+        font-weight: 600;
+      }
+
+      .alert-info {
+        background: var(--brand-teal-soft);
+        border: 1px solid #cfe3df;
+        color: var(--brand-teal-ink);
+      }
+
+      /* ---------- Login ---------- */
+      .login-wrap {
+        min-height: calc(100vh - 140px);
+        display: grid;
+        place-items: center;
+        padding: 24px 0 40px;
+      }
+
+      .login-card {
+        width: min(430px, 100%);
+        padding: 32px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: 24px;
+      }
+
+      .login-mark {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        margin-bottom: 16px;
+        border-radius: 14px;
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+      }
+
+      .login-mark .icon {
+        width: 24px;
+        height: 24px;
+      }
+
+      .login-card h1 {
+        margin-top: 4px;
+        font-size: 26px;
+        line-height: 34px;
+      }
+
+      .login-card .lead {
+        margin-top: 6px;
+        margin-bottom: 20px;
+      }
+
+      #login-form {
+        display: grid;
+        gap: 14px;
+      }
+
+      #login-submit {
+        margin-top: 4px;
+      }
+
+      .login-foot {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-default);
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+      }
+
+      .login-foot .icon {
+        width: 15px;
+        height: 15px;
+        margin-top: 1px;
+      }
+
+      /* ---------- Cards ---------- */
+      .card {
+        padding: 20px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-card);
+      }
+
+      .card h2 {
+        font-size: 19px;
+        line-height: 26px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .card-sub {
+        margin-top: 3px;
+        font-size: 13px;
+        line-height: 19px;
+        color: var(--text-muted);
+      }
+
+      .card-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px 20px;
+        margin-bottom: 12px;
+      }
+
+      /* ---------- Filters ---------- */
+      .filters {
+        display: grid;
+        gap: 14px;
+        padding: 16px 20px 18px;
+        margin-bottom: 16px;
+      }
+
+      .filters-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px 24px;
+      }
+
+      .filter-group {
+        display: grid;
+        gap: 6px;
+      }
+
+      .filter-label {
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .date-fields {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 8px;
+      }
+
+      .date-fields .field {
+        width: 164px;
+      }
+
+      .date-sep {
+        align-self: flex-end;
+        padding-bottom: 11px;
+        color: var(--text-muted);
+      }
+
+      .filters-bottom {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 20px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border-default);
+      }
+
+      .filters-bottom-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 24px;
+      }
+
+      .filter-actions {
+        display: flex;
+        gap: 10px;
+      }
+
+      .segmented {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        max-width: 100%;
+        padding: 3px;
+        border: 1px solid var(--border-default);
+        border-radius: 12px;
+        background: var(--bg-subtle);
+      }
+
+      .seg-btn {
+        min-height: 36px;
+        padding: 7px 12px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--text-muted);
+        font: inherit;
+        font-size: 13px;
+        line-height: 18px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .seg-btn:hover {
+        color: var(--text-ink);
+      }
+
+      .seg-btn.active {
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+      }
+
+      .switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 44px;
+        font-size: 13.5px;
+        line-height: 20px;
+        font-weight: 600;
+        color: var(--text-ink);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .switch input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+
+      .switch-track {
+        position: relative;
+        flex-shrink: 0;
+        width: 40px;
+        height: 24px;
+        border-radius: 999px;
+        background: #d3cbbd;
+        transition: background 0.15s ease;
+      }
+
+      .switch-track::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #ffffff;
+        transition: transform 0.15s ease;
+      }
+
+      .switch input:checked + .switch-track {
+        background: var(--brand-teal);
+      }
+
+      .switch input:checked + .switch-track::after {
+        transform: translateX(16px);
+      }
+
+      .switch input:focus-visible + .switch-track {
+        outline: 2px solid var(--brand-teal);
+        outline-offset: 2px;
+      }
+
+      .inline-error {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--status-red-soft);
+        border: 1px solid var(--status-red-border);
+        color: var(--status-red);
+        font-size: 13px;
+        line-height: 19px;
+        font-weight: 600;
+      }
+
+      /* ---------- Report ---------- */
+      #report {
+        transition: opacity 0.15s ease;
+      }
+
+      #report.is-loading {
+        opacity: 0.55;
+        pointer-events: none;
+      }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      .kpi {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        padding: 16px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: 18px;
+      }
+
+      .kpi-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        min-width: 0;
+      }
+
+      .kpi-icon {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 30px;
+        height: 30px;
+        border-radius: 10px;
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+      }
+
+      .kpi-icon .icon {
+        width: 16px;
+        height: 16px;
+      }
+
+      .kpi-label {
+        font-size: 12.5px;
+        line-height: 17px;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .kpi-value {
+        font-size: 30px;
+        line-height: 36px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kpi-delta {
+        display: flex;
+        align-items: flex-start;
+        gap: 4px;
+        margin-top: 6px;
+        font-size: 12.5px;
+        line-height: 17px;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .kpi-delta .icon {
+        width: 14px;
+        height: 14px;
+        margin-top: 1.5px;
+      }
+
+      .kpi-delta.up {
+        color: var(--status-green-text);
+      }
+
+      .kpi-delta.down {
+        color: var(--status-orange-text);
+      }
+
+      /* ---------- Charts ---------- */
+      .chart-card {
+        margin-bottom: 16px;
+      }
+
+      .chart-box svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+
+      .grid-line {
+        stroke: var(--border-default);
+        stroke-width: 1;
+      }
+
+      .axis-text {
+        font-family: var(--font);
+        font-size: 11px;
+        font-weight: 600;
+        fill: var(--text-muted);
+      }
+
+      .bar {
+        fill: var(--chart-teal-1);
+      }
+
+      .bar-dim {
+        fill: var(--chart-teal-2);
+      }
+
+      .bar-zero {
+        fill: var(--bar-zero);
+      }
+
+      .empty-note {
+        font-family: var(--font);
+        font-size: 12.5px;
+        font-weight: 600;
+        fill: var(--text-muted);
+      }
+
+      /* Narrow chart uses a smaller viewBox, so text needs a larger user unit. */
+      .chart-box svg.narrow .axis-text {
+        font-size: 12px;
+      }
+
+      .chart-box svg.narrow .empty-note {
+        font-size: 13px;
+      }
+
+      .chart-note {
+        margin-top: 8px;
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+      }
+
+      .data-table {
+        margin-top: 14px;
+        padding: 10px 12px;
+        border: 1px solid var(--border-default);
+        border-radius: 12px;
+        background: var(--bg-surface);
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      .data-table summary {
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .table-scroll {
+        position: relative;
+        overflow-x: auto;
+        margin: 10px -4px 0;
+        padding: 0 4px;
+      }
+
+      /* A closed details must not leave a laid-out wide table on narrow screens. */
+      .data-table:not([open]) .table-scroll {
+        display: none;
+      }
+
+      table.data {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      table.data th,
+      table.data td {
+        padding: 8px 10px;
+        text-align: right;
+        border-bottom: 1px solid var(--border-default);
+        white-space: nowrap;
+      }
+
+      table.data th:first-child,
+      table.data td:first-child {
+        text-align: left;
+      }
+
+      table.data thead th {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text-muted);
+      }
+
+      table.data tbody th {
+        font-weight: 600;
+        color: var(--text-ink);
+      }
+
+      table.data tbody tr:last-child th,
+      table.data tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      /* ---------- Breakdown cards ---------- */
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .breakdown {
+        display: grid;
+        gap: 14px;
+        margin-top: 16px;
+      }
+
+      .bd-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+
+      .bd-label {
+        font-size: 13.5px;
+        line-height: 19px;
+        font-weight: 600;
+        color: var(--text-ink);
+      }
+
+      .bd-value {
+        font-size: 13.5px;
+        line-height: 19px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      .bd-delta {
+        margin-left: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .bd-delta.up {
+        color: var(--status-green-text);
+      }
+
+      .bd-delta.down {
+        color: var(--status-orange-text);
+      }
+
+      .bd-track {
+        height: 8px;
+        border-radius: 999px;
+        background: var(--bg-subtle);
+        overflow: hidden;
+      }
+
+      .bd-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--brand-teal);
+        transition: width 0.3s ease;
+      }
+
+      .bd-total {
+        margin-top: 2px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border-default);
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+      }
+
+      /* ---------- Heatmap ---------- */
+      .grid-heat {
+        display: grid;
+        grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .grid-heat .card {
+        min-width: 0;
+      }
+
+      table.heatmap {
+        width: 100%;
+        min-width: 620px;
+        margin-top: 4px;
+        border-collapse: separate;
+        border-spacing: 4px 5px;
+      }
+
+      table.heatmap th {
+        padding: 0;
+        font-size: 11px;
+        line-height: 16px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      table.heatmap thead th {
+        padding-bottom: 2px;
+      }
+
+      table.heatmap tbody th {
+        width: 30px;
+        padding-right: 4px;
+        text-align: left;
+      }
+
+      table.heatmap td {
+        height: 26px;
+        min-width: 17px;
+        padding: 0;
+        border-radius: 5px;
+      }
+
+      td.h0 {
+        background: var(--bg-subtle);
+      }
+
+      td.h1 {
+        background: var(--chart-teal-4);
+      }
+
+      td.h2 {
+        background: var(--chart-teal-3);
+      }
+
+      td.h3 {
+        background: var(--chart-teal-2);
+      }
+
+      td.h4 {
+        background: var(--chart-teal-1);
+      }
+
+      .heat-legend {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11.5px;
+        line-height: 16px;
+        color: var(--text-muted);
+      }
+
+      .heat-legend i {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+      }
+
+      .heat-legend i.h0 { background: var(--bg-subtle); }
+      .heat-legend i.h1 { background: var(--chart-teal-4); }
+      .heat-legend i.h2 { background: var(--chart-teal-3); }
+      .heat-legend i.h3 { background: var(--chart-teal-2); }
+      .heat-legend i.h4 { background: var(--chart-teal-1); }
+
+      .heat-hint {
+        display: none;
+        margin-top: 8px;
+        font-size: 12px;
+        line-height: 17px;
+        color: var(--text-muted);
+      }
+
+      /* ---------- Plan card ---------- */
+      .plan-card {
+        margin-bottom: 16px;
+      }
+
+      .plan-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 12px;
+        margin-top: 16px;
+      }
+
+      .confirm-panel {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 16px;
+        margin-top: 16px;
+        padding: 14px 16px;
+        border: 1px solid #ead38a;
+        border-radius: 14px;
+        background: var(--status-amber-soft);
+      }
+
+      .confirm-text {
+        flex: 1 1 320px;
+        font-size: 13.5px;
+        line-height: 20px;
+        font-weight: 600;
+        color: var(--text-ink);
+        overflow-wrap: anywhere;
+      }
+
+      .confirm-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .inline-status {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 14px;
+        font-size: 13.5px;
+        line-height: 20px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+
+      .inline-status .icon {
+        margin-top: 1px;
+      }
+
+      .inline-status.ok {
+        color: var(--status-green-text);
+      }
+
+      .inline-status.err {
+        color: var(--status-red);
+      }
+
+      /* ---------- Loading, empty & error states ---------- */
+      .report-skeleton {
+        display: grid;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .sk {
+        display: block;
+        border-radius: 8px;
+        background: #eae3d8;
+        animation: pulse 1.5s ease-in-out infinite;
+      }
+
+      .sk-card {
+        display: grid;
+        gap: 10px;
+        padding: 16px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: 18px;
+      }
+
+      .sk-line {
+        height: 12px;
+        width: 70%;
+      }
+
+      .sk-line.short {
+        width: 45%;
+      }
+
+      .sk-value {
+        height: 30px;
+        width: 55%;
+      }
+
+      .sk-panel {
+        height: 260px;
+        border-radius: var(--radius-card);
+        background: #eae3d8;
+        animation: pulse 1.5s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+
+      .state-card {
+        padding: 36px 24px;
+        margin-bottom: 16px;
+        text-align: center;
+      }
+
+      .state-icon {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        background: var(--status-red-soft);
+        color: var(--status-red);
+      }
+
+      .state-icon .icon {
+        width: 22px;
+        height: 22px;
+      }
+
+      .state-card p {
+        max-width: 420px;
+        margin: 6px auto 16px;
+        font-size: 14px;
+        line-height: 21px;
+        color: var(--text-muted);
+      }
+
+      /* ---------- Toast & footer ---------- */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        max-width: calc(100vw - 32px);
+        padding: 11px 16px;
+        border-radius: 12px;
+        background: #1e2b2a;
+        color: #ffffff;
+        font-size: 13.5px;
+        line-height: 20px;
+        font-weight: 600;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+        transform: translateX(-50%);
+      }
+
+      .toast .icon {
+        width: 16px;
+        height: 16px;
+        color: #8fd3b0;
+      }
+
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px 24px;
+        margin-top: 24px;
+        font-size: 12.5px;
+        line-height: 18px;
+        color: var(--text-muted);
+      }
+
+      .foot p {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        max-width: 720px;
+      }
+
+      .foot .icon {
+        width: 14px;
+        height: 14px;
+        margin-top: 2px;
+      }
+
+      /* ---------- Responsive ---------- */
+      @media (max-width: 1024px) {
+        .kpi-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .grid-3 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .grid-3 > :last-child {
+          grid-column: 1 / -1;
+        }
+
+        .grid-heat {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .plan-form {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .plan-form .btn {
+          grid-column: 1 / -1;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .topbar-inner {
+          padding: 10px 16px;
+        }
+
+        .brand-sub {
+          display: none;
+        }
+
+        .operator-chip {
+          display: none;
+        }
+
+        .shell {
+          padding: 20px 16px 40px;
+        }
+
+        h1 {
+          font-size: 26px;
+          line-height: 34px;
+        }
+
+        .card {
+          padding: 16px;
+        }
+
+        .filters {
+          padding: 14px 16px 16px;
+        }
+
+        .date-fields {
+          width: 100%;
+        }
+
+        .date-fields .field {
+          flex: 1 1 130px;
+          width: auto;
+        }
+
+        .date-sep {
+          display: none;
+        }
+
+        .filters-bottom-left {
+          width: 100%;
+          align-items: flex-start;
+        }
+
+        .filter-actions {
+          width: 100%;
+        }
+
+        .filter-actions .btn {
+          width: 100%;
+        }
+
+        .card-head .segmented {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          width: 100%;
+        }
+
+        .heat-hint {
+          display: block;
+        }
+
+        .kpi-grid {
+          gap: 10px;
+        }
+
+        .kpi {
+          padding: 14px;
+        }
+
+        .kpi-value {
+          font-size: 26px;
+          line-height: 32px;
+        }
+
+        .grid-3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .grid-3 > :last-child {
+          grid-column: auto;
+        }
+
+        .plan-form {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .confirm-actions {
+          width: 100%;
+        }
+
+        .confirm-actions .btn {
+          flex: 1 1 auto;
+        }
+
+        .login-card {
+          padding: 24px 20px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
+    <p id="live-status" class="sr-only" role="status" aria-live="polite"></p>
+
+    <svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true">
+      <defs>
+        <symbol id="i-users" viewBox="0 0 24 24">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </symbol>
+        <symbol id="i-user" viewBox="0 0 24 24">
+          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </symbol>
+        <symbol id="i-activity" viewBox="0 0 24 24">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+        </symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24">
+          <rect width="18" height="18" x="3" y="4" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </symbol>
+        <symbol id="i-line-chart" viewBox="0 0 24 24">
+          <path d="M3 3v18h18" />
+          <path d="m19 9-5 5-4-4-3 3" />
+        </symbol>
+        <symbol id="i-receipt" viewBox="0 0 24 24">
+          <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+          <path d="M8 7h8M8 11h8M8 15h5" />
+        </symbol>
+        <symbol id="i-image" viewBox="0 0 24 24">
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+        </symbol>
+        <symbol id="i-home" viewBox="0 0 24 24">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="M9 22V12h6v10" />
+        </symbol>
+        <symbol id="i-building" viewBox="0 0 24 24">
+          <rect width="16" height="20" x="4" y="2" rx="2" />
+          <path d="M9 22v-4h6v4" />
+          <path d="M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01" />
+        </symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24">
+          <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+          <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+          <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+        </symbol>
+        <symbol id="i-log-out" viewBox="0 0 24 24">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <path d="m16 17 5-5-5-5" />
+          <path d="M21 12H9" />
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M12 15V3" />
+        </symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+          <path d="M8 16H3v5" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <rect width="18" height="11" x="3" y="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24">
+          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+          <path d="m9 12 2 2 4-4" />
+        </symbol>
+        <symbol id="i-alert-triangle" viewBox="0 0 24 24">
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </symbol>
+        <symbol id="i-alert-circle" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4" />
+          <path d="M12 16h.01" />
+        </symbol>
+        <symbol id="i-check-circle" viewBox="0 0 24 24">
+          <path d="M21.801 10A10 10 0 1 1 17 3.335" />
+          <path d="m9 11 3 3L22 4" />
+        </symbol>
+        <symbol id="i-info" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4" />
+          <path d="M12 8h.01" />
+        </symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24">
+          <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+          <circle cx="12" cy="12" r="3" />
+        </symbol>
+        <symbol id="i-eye-off" viewBox="0 0 24 24">
+          <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+          <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+          <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+          <path d="m2 2 20 20" />
+        </symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24">
+          <path d="m5 12 7-7 7 7" />
+          <path d="M12 19V5" />
+        </symbol>
+        <symbol id="i-arrow-down" viewBox="0 0 24 24">
+          <path d="M12 5v14" />
+          <path d="m19 12-7 7-7-7" />
+        </symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24">
+          <path d="M5 12h14" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">T</div>
+          <div>
+            <p class="brand-name">TroMate Operator</p>
+            <p class="brand-sub">Thống kê sử dụng</p>
+          </div>
+        </div>
+        <div id="session-box" class="session" hidden>
+          <span class="operator-chip">
+            <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+            <span id="operator-name">Operator</span>
+          </span>
+          <button id="logout-btn" class="btn btn-outline" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-log-out" /></svg>
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="shell">
+      <!-- Login -->
+      <section id="login-screen" class="login-wrap" aria-labelledby="login-title">
+        <div class="login-card">
+          <div class="login-mark" aria-hidden="true">
+            <svg class="icon"><use href="#i-shield-check" /></svg>
+          </div>
+          <p class="eyebrow">Khu vực nội bộ</p>
+          <h1 id="login-title">Đăng nhập operator</h1>
+          <p class="lead">
+            Xem thống kê sử dụng tổng hợp của TroMate. Cần tài khoản operator và mã xác thực 2 lớp.
+          </p>
+
+          <div id="login-notice" class="alert alert-info" role="status" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-info" /></svg>
+            <span id="login-notice-text"></span>
+          </div>
+          <div id="login-alert" class="alert alert-error" role="alert" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-alert-circle" /></svg>
+            <span id="login-alert-text"></span>
+          </div>
+
+          <form id="login-form" novalidate>
+            <label class="field">
+              <span class="field-label">Tên đăng nhập</span>
+              <input
+                id="login-username"
+                name="username"
+                class="input"
+                type="text"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                maxlength="64"
+                required
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">Mật khẩu</span>
+              <span class="pw-wrap">
+                <input
+                  id="login-password"
+                  name="password"
+                  class="input"
+                  type="password"
+                  autocomplete="current-password"
+                  maxlength="256"
+                  required
+                />
+                <button id="pw-toggle" class="pw-toggle" type="button" aria-label="Hiện mật khẩu" aria-pressed="false">
+                  <svg class="icon" aria-hidden="true"><use href="#i-eye" /></svg>
+                </button>
+              </span>
+            </label>
+            <label class="field">
+              <span class="field-label">Mã xác thực 6 số</span>
+              <input
+                id="login-totp"
+                name="totp_code"
+                class="input input-otp"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                autocomplete="one-time-code"
+                placeholder="••••••"
+                required
+              />
+              <span class="field-hint">Mã trong ứng dụng xác thực, đổi mỗi 30 giây.</span>
+            </label>
+            <button id="login-submit" class="btn btn-primary btn-block" type="submit">
+              <span id="login-submit-label">Đăng nhập</span>
+            </button>
+          </form>
+
+          <p class="login-foot">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
+            <span>
+              Sau 5 lần sai liên tiếp, tài khoản bị khóa 5 phút. Mọi lần đăng nhập đều được ghi nhật ký.
+            </span>
+          </p>
+        </div>
+      </section>
+
+      <!-- Dashboard -->
+      <section id="dashboard-screen" hidden aria-labelledby="dash-title">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">Báo cáo tổng hợp</p>
+            <h1 id="dash-title" tabindex="-1">Thống kê sử dụng</h1>
+            <p id="period-summary" class="lead">Đang tải kỳ báo cáo…</p>
+          </div>
+          <div class="page-head-side">
+            <p id="refreshed-at" class="meta">Chưa tải dữ liệu</p>
+            <button id="refresh-btn" class="btn btn-secondary" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+              Làm mới
+            </button>
+          </div>
+        </div>
+
+        <section class="card filters" aria-label="Bộ lọc báo cáo">
+          <div class="filters-top">
+            <div class="filter-group">
+              <span class="filter-label" id="preset-label">Khoảng thời gian</span>
+              <div class="segmented" role="group" aria-labelledby="preset-label">
+                <button class="seg-btn" type="button" data-preset="7" aria-pressed="false">7 ngày</button>
+                <button class="seg-btn active" type="button" data-preset="30" aria-pressed="true">30 ngày</button>
+                <button class="seg-btn" type="button" data-preset="90" aria-pressed="false">90 ngày</button>
+                <button class="seg-btn" type="button" data-preset="custom" aria-pressed="false">Tùy chọn</button>
+              </div>
+            </div>
+            <div class="date-fields">
+              <label class="field">
+                <span class="field-label">Từ ngày</span>
+                <input id="start-date" class="input" type="date" required />
+              </label>
+              <span class="date-sep" aria-hidden="true">→</span>
+              <label class="field">
+                <span class="field-label">Đến ngày</span>
+                <input id="end-date" class="input" type="date" required />
+              </label>
+            </div>
+          </div>
+
+          <div class="filters-bottom">
+            <div class="filters-bottom-left">
+              <div class="filter-group">
+                <span class="filter-label" id="grouping-label">Nhóm theo</span>
+                <div class="segmented" role="group" aria-labelledby="grouping-label">
+                  <button class="seg-btn active" type="button" data-grouping="day" aria-pressed="true">Ngày</button>
+                  <button class="seg-btn" type="button" data-grouping="week" aria-pressed="false">Tuần</button>
+                  <button class="seg-btn" type="button" data-grouping="month" aria-pressed="false">Tháng</button>
+                </div>
+              </div>
+              <label class="switch">
+                <input id="compare-toggle" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>So sánh với kỳ trước</span>
+              </label>
+            </div>
+            <div class="filter-actions">
+              <button id="export-csv" class="btn btn-primary" type="button" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+                <span id="export-label">Xuất CSV</span>
+              </button>
+            </div>
+          </div>
+          <p id="filter-error" class="inline-error" role="alert" hidden></p>
+        </section>
+
+        <section id="loading-view" class="report-skeleton" aria-busy="true" aria-label="Đang tải báo cáo" hidden>
+          <div class="kpi-grid">
+            <div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line short"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line short"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line short"></span><span class="sk sk-value"></span></div>
+            <div class="sk-card"><span class="sk sk-line short"></span><span class="sk sk-value"></span></div>
+          </div>
+          <div class="sk-panel"></div>
+        </section>
+
+        <section id="error-card" class="card state-card" role="alert" hidden>
+          <div class="state-icon" aria-hidden="true">
+            <svg class="icon"><use href="#i-alert-triangle" /></svg>
+          </div>
+          <h2>Không tải được báo cáo</h2>
+          <p id="error-message">Đã xảy ra lỗi khi tải số liệu.</p>
+          <button id="retry-btn" class="btn btn-primary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+            Thử lại
+          </button>
+        </section>
+
+        <div id="report" hidden>
+          <div id="empty-banner" class="alert alert-info" role="status" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-info" /></svg>
+            <span>
+              Không có hoạt động nào được ghi nhận trong kỳ này. Số liệu bên dưới đều bằng 0 — hãy chọn kỳ khác để xem.
+            </span>
+          </div>
+          <p id="compare-note" class="meta" style="margin-bottom: 12px" hidden></p>
+
+          <section aria-labelledby="kpi-title">
+            <h2 id="kpi-title" class="sr-only">Chỉ số chính</h2>
+            <div id="kpi-grid" class="kpi-grid"></div>
+          </section>
+
+          <section class="card chart-card" aria-labelledby="trend-title">
+            <div class="card-head">
+              <div>
+                <h2 id="trend-title">Hoạt động theo thời gian</h2>
+                <p id="trend-sub" class="card-sub">—</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Chỉ số biểu đồ">
+                <button class="seg-btn active" type="button" data-metric="active_users" aria-pressed="true">Người dùng</button>
+                <button class="seg-btn" type="button" data-metric="expenses_count" aria-pressed="false">Khoản chi</button>
+                <button class="seg-btn" type="button" data-metric="image_scans" aria-pressed="false">Lượt quét</button>
+                <button class="seg-btn" type="button" data-metric="new_rooms" aria-pressed="false">Phòng mới</button>
+              </div>
+            </div>
+            <div id="trend-chart" class="chart-box"></div>
+            <details class="data-table">
+              <summary>Xem bảng số liệu</summary>
+              <div class="table-scroll"><table id="trend-table" class="data"></table></div>
+            </details>
+          </section>
+
+          <div class="grid-3">
+            <section class="card" aria-labelledby="source-title">
+              <h2 id="source-title">Nguồn nhập khoản chi</h2>
+              <p class="card-sub">Số khoản đã ghi theo cách nhập.</p>
+              <div id="source-breakdown" class="breakdown"></div>
+            </section>
+            <section class="card" aria-labelledby="confirm-title">
+              <h2 id="confirm-title">Cách xác nhận</h2>
+              <p class="card-sub">Khoản chi đã xác nhận trong kỳ.</p>
+              <div id="confirm-breakdown" class="breakdown"></div>
+            </section>
+            <section class="card" aria-labelledby="plan-title">
+              <h2 id="plan-title">Gói phòng</h2>
+              <p class="card-sub">Tổng số phòng hiện có theo gói.</p>
+              <div id="plan-breakdown" class="breakdown"></div>
+            </section>
+          </div>
+
+          <div class="grid-heat">
+            <section class="card" aria-labelledby="heat-title">
+              <div class="card-head">
+                <div>
+                  <h2 id="heat-title">Giờ cao điểm</h2>
+                  <p class="card-sub">Lượt tương tác theo thứ và giờ (UTC).</p>
+                </div>
+                <div class="heat-legend" aria-hidden="true">
+                  <span>Ít</span>
+                  <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i>
+                  <span>Nhiều</span>
+                </div>
+              </div>
+              <div class="table-scroll"><div id="heatmap"></div></div>
+              <p class="heat-hint">Vuốt ngang để xem đủ 24 giờ.</p>
+            </section>
+            <section class="card" aria-labelledby="months-title">
+              <h2 id="months-title">Tháng cao điểm</h2>
+              <p class="card-sub">12 tháng gần nhất tính đến cuối kỳ.</p>
+              <div id="peak-months" class="chart-box"></div>
+              <p id="months-note" class="chart-note"></p>
+            </section>
+          </div>
+        </div>
+
+        <section class="card plan-card" aria-labelledby="room-plan-title">
+          <h2 id="room-plan-title">Quản lý gói phòng</h2>
+          <p class="card-sub">
+            Đổi gói của một phòng bằng mã phòng ẩn danh (UUID). Hệ thống không hiển thị tên phòng hay thành viên.
+          </p>
+          <form id="plan-form" class="plan-form" novalidate>
+            <label class="field">
+              <span class="field-label">Mã phòng (UUID)</span>
+              <input
+                id="plan-room-id"
+                class="input input-mono"
+                type="text"
+                placeholder="vd. 11111111-1111-1111-1111-111111111111"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="36"
+                aria-describedby="plan-room-hint"
+                required
+              />
+              <span id="plan-room-hint" class="field-hint">Lấy từ cột <span class="mono">id</span> của bảng phòng hoặc nhật ký kiểm toán.</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Gói mới</span>
+              <select id="plan-type" class="select">
+                <option value="FREE">FREE · 10 lượt quét ảnh / tháng</option>
+                <option value="PRO">PRO · không giới hạn lượt quét</option>
+              </select>
+            </label>
+            <button id="plan-submit" class="btn btn-secondary" type="submit">Đổi gói phòng</button>
+          </form>
+          <div id="plan-confirm" class="confirm-panel" role="group" aria-labelledby="plan-confirm-text" hidden>
+            <p id="plan-confirm-text" class="confirm-text"></p>
+            <div class="confirm-actions">
+              <button id="plan-confirm-yes" class="btn btn-primary" type="button">
+                <span id="plan-confirm-label">Xác nhận đổi gói</span>
+              </button>
+              <button id="plan-cancel" class="btn btn-ghost" type="button">Hủy</button>
+            </div>
+          </div>
+          <p id="plan-feedback" class="inline-status" role="status" hidden></p>
+        </section>
+
+        <footer class="foot">
+          <p>
+            <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
+            <span>
+              Báo cáo chỉ gồm số liệu tổng hợp, không có dữ liệu cá nhân. Mỗi lần xem và xuất dữ liệu đều được ghi vào nhật ký kiểm toán.
+            </span>
+          </p>
+          <p>TroMate Operator · Thống kê sử dụng</p>
+        </footer>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg>
+      <span id="toast-text"></span>
+    </div>
+    <a id="download-anchor" hidden></a>
+    <script>
+      (function () {
+        "use strict";
+
+        const API = "/api/operator";
+        const SESSION_KEY = "tromate.operator.session";
+        const MAX_SPAN_DAYS = 3660;
+        const GROUP_LABEL = { day: "ngày", week: "tuần", month: "tháng" };
+        const DAYS_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+        const DAYS_FULL = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
+        const SOURCE_ROWS = [["TEXT", "Văn bản"], ["PHOTO", "Ảnh hóa đơn"], ["METER", "Điện & nước"]];
+        const CONFIRM_ROWS = [["manual", "Thủ công"], ["auto", "Tự động"]];
+        const METRICS = [
+          ["active_users", "Người dùng hoạt động", "người"],
+          ["expenses_count", "Khoản chi", "khoản"],
+          ["image_scans", "Lượt quét ảnh", "lượt"],
+          ["new_rooms", "Phòng mới", "phòng"],
+        ];
+        const KPI_DEFS = [
+          ["period_active_users", "Người dùng hoạt động", "i-users", "Số người dùng khác nhau có hoạt động trong kỳ"],
+          ["dau", "DAU · ngày", "i-activity", "Người dùng hoạt động trong 1 ngày gần cuối kỳ"],
+          ["wau", "WAU · tuần", "i-calendar", "Người dùng hoạt động trong 7 ngày gần cuối kỳ"],
+          ["mau", "MAU · tháng", "i-line-chart", "Người dùng hoạt động trong 30 ngày gần cuối kỳ"],
+          ["total_expenses", "Khoản chi đã ghi", "i-receipt", "Tổng khoản chi ghi nhận trong kỳ, không gồm bản nháp"],
+          ["image_scans_used", "Lượt quét ảnh", "i-image", "Lượt đọc ảnh hóa đơn và công tơ trong kỳ"],
+          ["new_rooms", "Phòng mới", "i-home", "Số phòng tạo mới trong kỳ"],
+          ["active_rooms", "Phòng hoạt động", "i-building", "Số phòng có phát sinh hoạt động trong kỳ"],
+        ];
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+        const SVG_NS = "http://www.w3.org/2000/svg";
+
+        const state = {
+          token: "",
+          username: "",
+          expiresAt: 0,
+          expiryTimer: 0,
+          seq: 0,
+          report: null,
+          lastQuery: null,
+          preset: "30",
+          grouping: "day",
+          compare: false,
+          metric: "active_users",
+          pendingPlan: null,
+          datesReady: false,
+          trendNarrow: false,
+        };
+
+        const byId = (id) => document.getElementById(id);
+        const fmtInt = new Intl.NumberFormat("vi-VN");
+        const fmtOne = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+        const num = (v) => fmtInt.format(Number(v) || 0);
+        const one = (v) => fmtOne.format(Number(v) || 0);
+        const pad2 = (n) => String(n).padStart(2, "0");
+        const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+        const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+        const TIMER_MAX_MS = 2000000000;
+
+        function parseIso(iso) {
+          const p = String(iso).split("-").map(Number);
+          return new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
+        }
+
+        function toIso(d) {
+          return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+        }
+
+        function shiftIso(iso, days) {
+          const d = parseIso(iso);
+          d.setDate(d.getDate() + days);
+          return toIso(d);
+        }
+
+        function fmtDate(iso) {
+          const p = String(iso).split("-");
+          return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(iso);
+        }
+
+        function fmtBucket(key, grouping) {
+          if (grouping === "month") {
+            const [y, m] = String(key).split("-");
+            return `Tháng ${m}/${y}`;
+          }
+          if (grouping === "week") return `Tuần ${fmtDate(key).slice(0, 5)}`;
+          return fmtDate(key);
+        }
+
+        function fmtShort(key, grouping) {
+          if (grouping === "month") {
+            const [y, m] = String(key).split("-");
+            return `T${Number(m)}/${y.slice(2)}`;
+          }
+          const p = String(key).split("-");
+          return `${p[2]}/${p[1]}`;
+        }
+
+        function fmtMonthTitle(key) {
+          const [y, m] = String(key).split("-");
+          return `Tháng ${Number(m)}/${y}`;
+        }
+
+        function clock(d) {
+          return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        }
+
+        function fmtDateTime(iso) {
+          const d = new Date(iso);
+          if (Number.isNaN(d.getTime())) return "";
+          return `${pad2(d.getHours())}:${pad2(d.getMinutes())} · ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+        }
+
+        function icon(name, size) {
+          const svg = document.createElementNS(SVG_NS, "svg");
+          svg.setAttribute("class", "icon");
+          svg.setAttribute("aria-hidden", "true");
+          if (size) {
+            svg.style.width = `${size}px`;
+            svg.style.height = `${size}px`;
+          }
+          const use = document.createElementNS(SVG_NS, "use");
+          use.setAttribute("href", `#${name}`);
+          svg.appendChild(use);
+          return svg;
+        }
+
+        function tag(name, className, text) {
+          const el = document.createElement(name);
+          if (className) el.className = className;
+          if (text !== undefined) el.textContent = text;
+          return el;
+        }
+
+        // ---------- Session ----------
+        function readStoredSession() {
+          try {
+            const raw = sessionStorage.getItem(SESSION_KEY);
+            if (!raw) return null;
+            const data = JSON.parse(raw);
+            if (!data || typeof data.token !== "string" || !data.token) return null;
+            if (!(data.expiresAt > Date.now())) return null;
+            return data;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function saveSession(token, username, expiresIn) {
+          state.token = token;
+          state.username = username;
+          state.expiresAt = Date.now() + Math.max(0, Number(expiresIn) || 0) * 1000;
+          try {
+            sessionStorage.setItem(
+              SESSION_KEY,
+              JSON.stringify({ token, username, expiresAt: state.expiresAt })
+            );
+          } catch (_) {}
+          scheduleExpiry();
+        }
+
+        function clearSession() {
+          state.token = "";
+          state.username = "";
+          state.expiresAt = 0;
+          state.report = null;
+          state.lastQuery = null;
+          state.pendingPlan = null;
+          state.seq += 1;
+          if (state.expiryTimer) {
+            clearTimeout(state.expiryTimer);
+            state.expiryTimer = 0;
+          }
+          try {
+            sessionStorage.removeItem(SESSION_KEY);
+          } catch (_) {}
+        }
+
+        function scheduleExpiry() {
+          if (state.expiryTimer) clearTimeout(state.expiryTimer);
+          const ms = state.expiresAt - Date.now();
+          if (ms <= 0) {
+            handleUnauthorized();
+            return;
+          }
+          // setTimeout accepts at most ~24.8 days; re-check instead of logging out early.
+          if (ms > TIMER_MAX_MS) {
+            state.expiryTimer = setTimeout(scheduleExpiry, TIMER_MAX_MS);
+            return;
+          }
+          state.expiryTimer = setTimeout(handleUnauthorized, ms);
+        }
+
+        function handleUnauthorized() {
+          if (!byId("login-screen").hidden) return;
+          clearSession();
+          resetDashboardUi();
+          showLogin("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", true);
+        }
+
+        async function request(path, { method = "GET", body } = {}) {
+          const headers = { Accept: "application/json", Authorization: `Bearer ${state.token}` };
+          const init = { method, headers, cache: "no-store" };
+          if (body !== undefined) {
+            headers["Content-Type"] = "application/json";
+            init.body = JSON.stringify(body);
+          }
+          return fetch(API + path, init);
+        }
+
+        async function readError(res) {
+          try {
+            const data = await res.json();
+            const detail = data && data.detail;
+            if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+              return { code: detail.code || "", message: detail.message || "" };
+            }
+            if (typeof detail === "string") return { code: "", message: detail };
+          } catch (_) {}
+          return { code: "", message: "" };
+        }
+
+        // ---------- Login ----------
+        function hideLoginAlert() {
+          byId("login-alert").hidden = true;
+          byId("login-alert-text").textContent = "";
+        }
+
+        function showLoginAlert(text) {
+          byId("login-alert-text").textContent = text;
+          byId("login-alert").hidden = false;
+        }
+
+        function setPwVisible(visible) {
+          const input = byId("login-password");
+          const btn = byId("pw-toggle");
+          input.type = visible ? "text" : "password";
+          btn.setAttribute("aria-pressed", visible ? "true" : "false");
+          btn.setAttribute("aria-label", visible ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+          const use = btn.querySelector("use");
+          if (use) use.setAttribute("href", visible ? "#i-eye-off" : "#i-eye");
+        }
+
+        function showLogin(notice, moveFocus) {
+          byId("dashboard-screen").hidden = true;
+          byId("session-box").hidden = true;
+          byId("login-screen").hidden = false;
+          hideLoginAlert();
+          const noticeEl = byId("login-notice");
+          if (notice) {
+            byId("login-notice-text").textContent = notice;
+            noticeEl.hidden = false;
+          } else {
+            noticeEl.hidden = true;
+            byId("login-notice-text").textContent = "";
+          }
+          byId("login-password").value = "";
+          byId("login-totp").value = "";
+          setPwVisible(false);
+          if (moveFocus) byId("login-username").focus();
+        }
+
+        function resetDashboardUi() {
+          byId("report").hidden = true;
+          byId("report").classList.remove("is-loading");
+          byId("loading-view").hidden = true;
+          byId("error-card").hidden = true;
+          byId("refreshed-at").textContent = "Chưa tải dữ liệu";
+          byId("period-summary").textContent = "Đang tải kỳ báo cáo…";
+          byId("plan-form").hidden = false;
+          byId("plan-confirm").hidden = true;
+          byId("plan-feedback").hidden = true;
+          byId("plan-room-id").removeAttribute("aria-invalid");
+          byId("plan-submit").disabled = false;
+          byId("plan-confirm-yes").disabled = false;
+          byId("plan-cancel").disabled = false;
+          byId("plan-confirm-label").textContent = "Xác nhận đổi gói";
+        }
+
+        function setLoginBusy(busy) {
+          byId("login-submit").disabled = busy;
+          byId("login-submit-label").textContent = busy ? "Đang kiểm tra…" : "Đăng nhập";
+        }
+
+        function loginErrorText(status) {
+          if (status === 401) return "Tên đăng nhập, mật khẩu hoặc mã xác thực không đúng.";
+          if (status === 422) return "Vui lòng nhập đủ tên đăng nhập, mật khẩu và mã 6 số.";
+          if (status === 429) return "Có quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.";
+          return "Máy chủ gặp lỗi. Vui lòng thử lại.";
+        }
+
+        async function handleLogin(event) {
+          event.preventDefault();
+          if (byId("login-submit").disabled) return;
+          hideLoginAlert();
+          const usernameEl = byId("login-username");
+          const passwordEl = byId("login-password");
+          const totpEl = byId("login-totp");
+          const username = usernameEl.value.trim();
+          const password = passwordEl.value;
+          const totp = totpEl.value.replace(/\D/g, "");
+          for (const el of [usernameEl, passwordEl, totpEl]) el.removeAttribute("aria-invalid");
+          if (!username) {
+            usernameEl.setAttribute("aria-invalid", "true");
+            showLoginAlert("Nhập tên đăng nhập.");
+            usernameEl.focus();
+            return;
+          }
+          if (!password) {
+            passwordEl.setAttribute("aria-invalid", "true");
+            showLoginAlert("Nhập mật khẩu.");
+            passwordEl.focus();
+            return;
+          }
+          if (!/^\d{6}$/.test(totp)) {
+            totpEl.setAttribute("aria-invalid", "true");
+            showLoginAlert("Mã xác thực gồm đúng 6 chữ số.");
+            totpEl.focus();
+            return;
+          }
+          setLoginBusy(true);
+          try {
+            const res = await fetch(`${API}/login`, {
+              method: "POST",
+              headers: { Accept: "application/json", "Content-Type": "application/json" },
+              body: JSON.stringify({ username, password, totp_code: totp }),
+            });
+            if (!res.ok) {
+              showLoginAlert(loginErrorText(res.status));
+              passwordEl.value = "";
+              totpEl.value = "";
+              totpEl.focus();
+              return;
+            }
+            const data = await res.json();
+            if (!data || typeof data.access_token !== "string") {
+              showLoginAlert("Phản hồi đăng nhập không hợp lệ. Vui lòng thử lại.");
+              return;
+            }
+            saveSession(data.access_token, username, data.expires_in);
+            byId("login-form").reset();
+            setPwVisible(false);
+            byId("login-notice").hidden = true;
+            enterDashboard();
+          } catch (_) {
+            showLoginAlert("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+          } finally {
+            setLoginBusy(false);
+          }
+        }
+
+        function handleLogout() {
+          clearSession();
+          resetDashboardUi();
+          showLogin("Bạn đã đăng xuất.", true);
+        }
+
+        // ---------- Dates, filters & report loading ----------
+        function updatePressed(selector, attr, value) {
+          document.querySelectorAll(selector).forEach((btn) => {
+            const on = btn.getAttribute(attr) === value;
+            btn.classList.toggle("active", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+        }
+
+        function setDatesForPreset(preset) {
+          const end = toIso(new Date());
+          byId("end-date").value = end;
+          byId("start-date").value = shiftIso(end, -(Number(preset) - 1));
+          state.preset = String(preset);
+          state.datesReady = true;
+          updatePressed("[data-preset]", "data-preset", state.preset);
+        }
+
+        function clearFilterError() {
+          byId("filter-error").hidden = true;
+          byId("filter-error").textContent = "";
+        }
+
+        function showFilterError(message) {
+          byId("filter-error").textContent = message;
+          byId("filter-error").hidden = false;
+        }
+
+        function validateDates() {
+          const startEl = byId("start-date");
+          const endEl = byId("end-date");
+          const start = startEl.value;
+          const end = endEl.value;
+          let message = "";
+          if (!start || !end) {
+            message = "Chọn đủ ngày bắt đầu và ngày kết thúc. Báo cáo bên dưới vẫn giữ kỳ trước.";
+          } else if (start > end) {
+            message = "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc. Báo cáo bên dưới vẫn giữ kỳ trước.";
+          } else {
+            const days = Math.round((parseIso(end) - parseIso(start)) / 86400000) + 1;
+            if (days > MAX_SPAN_DAYS) {
+              message = `Khoảng thời gian tối đa là ${num(MAX_SPAN_DAYS)} ngày. Báo cáo bên dưới vẫn giữ kỳ trước.`;
+            }
+          }
+          if (message) {
+            showFilterError(message);
+            startEl.setAttribute("aria-invalid", "true");
+            endEl.setAttribute("aria-invalid", "true");
+            return false;
+          }
+          clearFilterError();
+          startEl.removeAttribute("aria-invalid");
+          endEl.removeAttribute("aria-invalid");
+          return true;
+        }
+
+        function enterDashboard() {
+          byId("login-screen").hidden = true;
+          byId("dashboard-screen").hidden = false;
+          byId("session-box").hidden = false;
+          byId("operator-name").textContent = state.username || "Operator";
+          if (!state.datesReady) setDatesForPreset("30");
+          byId("dash-title").focus({ preventScroll: true });
+          loadReport({ initial: !state.report });
+        }
+
+        function setReportBusy(busy, initial) {
+          const report = byId("report");
+          byId("refresh-btn").disabled = busy;
+          byId("export-csv").disabled = busy || !state.lastQuery;
+          if (initial) {
+            byId("loading-view").hidden = !busy;
+            if (busy) {
+              byId("error-card").hidden = true;
+              report.hidden = true;
+            }
+          } else {
+            report.classList.toggle("is-loading", busy);
+            report.setAttribute("aria-busy", busy ? "true" : "false");
+          }
+        }
+
+        function mapStatsError(status, message) {
+          const text = String(message || "");
+          if (status === 422) {
+            if (text.includes("must not be after")) {
+              return "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc. Báo cáo bên dưới vẫn giữ kỳ trước.";
+            }
+            if (text.includes("must not exceed")) {
+              return `Khoảng thời gian tối đa là ${num(MAX_SPAN_DAYS)} ngày. Báo cáo bên dưới vẫn giữ kỳ trước.`;
+            }
+            return "Bộ lọc chưa hợp lệ. Báo cáo bên dưới vẫn giữ kỳ trước.";
+          }
+          return "Không tải được báo cáo. Vui lòng thử lại.";
+        }
+
+        function showErrorView(message) {
+          byId("loading-view").hidden = true;
+          byId("report").hidden = true;
+          byId("error-message").textContent = message;
+          byId("error-card").hidden = false;
+        }
+
+        async function loadReport({ initial = false } = {}) {
+          if (!byId("login-screen").hidden) return;
+          if (!validateDates()) return;
+          const query = {
+            start_date: byId("start-date").value,
+            end_date: byId("end-date").value,
+            grouping: state.grouping,
+            compare: state.compare,
+          };
+          const params = new URLSearchParams({
+            start_date: query.start_date,
+            end_date: query.end_date,
+            grouping: query.grouping,
+            compare: query.compare ? "true" : "false",
+          });
+          const seq = ++state.seq;
+          setReportBusy(true, initial);
+          try {
+            const res = await request(`/stats?${params.toString()}`);
+            if (seq !== state.seq) return;
+            if (res.status === 401) {
+              handleUnauthorized();
+              return;
+            }
+            if (!res.ok) {
+              const err = await readError(res);
+              if (res.status === 422) {
+                showFilterError(mapStatsError(422, err.message));
+                return;
+              }
+              throw new Error(err.message || `HTTP ${res.status}`);
+            }
+            const data = await res.json();
+            if (seq !== state.seq) return;
+            state.report = data;
+            state.lastQuery = query;
+            renderReport(data);
+            byId("refreshed-at").textContent = `Cập nhật lúc ${clock(new Date())}`;
+            byId("live-status").textContent = `Đã cập nhật báo cáo ${fmtDate(query.start_date)} – ${fmtDate(query.end_date)}.`;
+          } catch (_) {
+            if (seq !== state.seq) return;
+            if (state.report) showToast("Không cập nhật được báo cáo. Vẫn hiển thị kỳ trước.");
+            else showErrorView("Không kết nối được máy chủ hoặc máy chủ gặp lỗi. Kiểm tra kết nối rồi thử lại.");
+          } finally {
+            if (seq === state.seq) setReportBusy(false, initial);
+          }
+        }
+
+        // ---------- Rendering ----------
+        function deltaInfo(d) {
+          if (!d) return null;
+          const pct = d.pct_change;
+          if (pct === null || pct === undefined) {
+            if (d.delta > 0) return { cls: "up", icon: "i-arrow-up", text: `Mới · +${num(d.delta)} so với kỳ trước` };
+            if (d.delta < 0) return { cls: "down", icon: "i-arrow-down", text: `Giảm ${num(Math.abs(d.delta))} so với kỳ trước` };
+            return { cls: "", icon: "i-minus", text: "Không đổi so với kỳ trước" };
+          }
+          if (pct === 0) return { cls: "", icon: "i-minus", text: "Không đổi so với kỳ trước" };
+          const up = pct > 0;
+          return {
+            cls: up ? "up" : "down",
+            icon: up ? "i-arrow-up" : "i-arrow-down",
+            text: `${up ? "Tăng" : "Giảm"} ${one(Math.abs(pct))}% so với kỳ trước`,
+          };
+        }
+
+        function renderReport(r) {
+          byId("report").hidden = false;
+          byId("loading-view").hidden = true;
+          byId("error-card").hidden = true;
+          byId("empty-banner").hidden = !r.no_activity;
+          const g = GROUP_LABEL[r.period.grouping] || r.period.grouping;
+          byId("period-summary").textContent = `${fmtDate(r.period.start_date)} – ${fmtDate(r.period.end_date)} · ${num(r.period.days)} ngày · Nhóm theo ${g}`;
+          const note = byId("compare-note");
+          if (r.compare && r.compare.previous_period) {
+            const p = r.compare.previous_period;
+            note.hidden = false;
+            note.textContent = `So sánh với kỳ trước: ${fmtDate(p.start_date)} – ${fmtDate(p.end_date)} · ${num(p.days)} ngày. Mức thay đổi nằm trên từng chỉ số.`;
+          } else {
+            note.hidden = true;
+            note.textContent = "";
+          }
+          renderKpis(r);
+          renderTrend(r);
+          renderBreakdowns(r);
+          renderHeatmap(r);
+          renderMonths(r);
+        }
+
+        function renderKpis(r) {
+          const grid = byId("kpi-grid");
+          grid.replaceChildren();
+          for (const [key, label, iconName, hint] of KPI_DEFS) {
+            const card = tag("article", "kpi");
+            const top = tag("div", "kpi-top");
+            const iconWrap = tag("span", "kpi-icon");
+            iconWrap.appendChild(icon(iconName, 16));
+            const lab = tag("span", "kpi-label", label);
+            lab.title = hint;
+            top.append(iconWrap, lab);
+            card.append(top, tag("p", "kpi-value", num(r.kpis[key])));
+            const d = r.compare && r.compare.deltas ? r.compare.deltas[key] : null;
+            const info = deltaInfo(d);
+            if (info) {
+              const line = tag("p", `kpi-delta ${info.cls}`.trim());
+              line.title = `Kỳ trước: ${num(d.previous)}`;
+              line.append(icon(info.icon, 14), tag("span", "", info.text));
+              card.appendChild(line);
+            }
+            grid.appendChild(card);
+          }
+        }
+
+        function currentMetric() {
+          return METRICS.find((m) => m[0] === state.metric) || METRICS[0];
+        }
+
+        function niceScale(max, ticks) {
+          if (!(max > 0)) return { max: ticks, step: 1 };
+          const raw = max / ticks;
+          const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+          const norm = raw / mag;
+          const factors = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+          let factor = 10;
+          for (const f of factors) {
+            if (norm <= f) {
+              factor = f;
+              break;
+            }
+          }
+          let step = Math.max(1, Math.ceil(factor * mag));
+          while (step * ticks < max) step += 1;
+          return { max: step * ticks, step };
+        }
+
+        function renderTrend(r) {
+          const [key, label, unit] = currentMetric();
+          const series = Array.isArray(r.series) ? r.series : [];
+          const grouping = r.period.grouping;
+          const g = GROUP_LABEL[grouping] || grouping;
+          const values = series.map((row) => Number(row[key]) || 0);
+          const max = values.length ? Math.max(...values) : 0;
+          const sum = values.reduce((a, b) => a + b, 0);
+          const avg = values.length ? sum / values.length : 0;
+          byId("trend-sub").textContent = series.length
+            ? `${label} theo ${g} · Trung bình ${one(avg)} ${unit} / ${g} · Cao nhất ${num(max)} ${unit}`
+            : `${label} theo ${g}`;
+          const host = byId("trend-chart");
+          const narrow = host.clientWidth > 0 && host.clientWidth < 520;
+          state.trendNarrow = narrow;
+          const W = narrow ? 390 : 780;
+          const H = narrow ? 226 : 250;
+          const L = narrow ? 36 : 46;
+          const R = narrow ? 8 : 12;
+          const T = narrow ? 14 : 16;
+          const B = narrow ? 30 : 34;
+          const pw = W - L - R;
+          const ph = H - T - B;
+          const scale = niceScale(max, 4);
+          const y = (v) => T + ph - (v / scale.max) * ph;
+          const parts = [];
+          for (let i = 0; i <= 4; i += 1) {
+            const v = (scale.max / 4) * i;
+            const yy = y(v);
+            parts.push(`<line class="grid-line" x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}"></line>`);
+            parts.push(`<text class="axis-text" x="${L - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${num(v)}</text>`);
+          }
+          if (series.length) {
+            const band = pw / series.length;
+            const bw = Math.max(2, Math.min(28, band * 0.62));
+            series.forEach((row, i) => {
+              const v = values[i];
+              const x = L + band * i + (band - bw) / 2;
+              const bh = (v / scale.max) * ph;
+              const yy = T + ph - bh;
+              const title = esc(`${fmtBucket(row.period, grouping)}: ${num(v)} ${unit}`);
+              if (bh > 0) {
+                parts.push(`<rect class="bar" x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(4, bw / 2).toFixed(1)}"><title>${title}</title></rect>`);
+              } else {
+                parts.push(`<rect class="bar-zero" x="${x.toFixed(1)}" y="${(T + ph - 2).toFixed(1)}" width="${bw.toFixed(1)}" height="2" rx="1"><title>${title}</title></rect>`);
+              }
+            });
+            const count = Math.min(narrow ? 4 : 7, series.length);
+            const idxs = [];
+            for (let k = 0; k < count; k += 1) {
+              idxs.push(count === 1 ? 0 : Math.round((k * (series.length - 1)) / (count - 1)));
+            }
+            [...new Set(idxs)].forEach((i) => {
+              const x = L + band * i + band / 2;
+              parts.push(`<text class="axis-text" x="${x.toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(fmtShort(series[i].period, grouping))}</text>`);
+            });
+          } else {
+            parts.push(`<text class="empty-note" x="${L + pw / 2}" y="${T + ph / 2}" text-anchor="middle">Không có dữ liệu trong kỳ</text>`);
+          }
+          if (series.length && max === 0) {
+            parts.push(`<text class="empty-note" x="${L + pw / 2}" y="${T + ph / 2 - 6}" text-anchor="middle">Chưa có hoạt động trong kỳ</text>`);
+          }
+          const aria = esc(`${label} theo ${g}: trung bình ${one(avg)} ${unit} mỗi ${g}, cao nhất ${num(max)} ${unit}.`);
+          host.innerHTML = `<svg class="${narrow ? "narrow" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${aria}">${parts.join("")}</svg>`;
+          renderTrendTable(r);
+        }
+
+        function renderTrendTable(r) {
+          const table = byId("trend-table");
+          const grouping = r.period.grouping;
+          table.replaceChildren();
+          table.appendChild(tag("caption", "sr-only", "Số liệu từng kỳ của báo cáo"));
+          const thead = tag("thead");
+          const hr = tag("tr");
+          ["Kỳ", ...METRICS.map((m) => m[1])].forEach((text) => {
+            const th = tag("th", "", text);
+            th.setAttribute("scope", "col");
+            hr.appendChild(th);
+          });
+          thead.appendChild(hr);
+          const tbody = tag("tbody");
+          (r.series || []).forEach((row) => {
+            const tr = tag("tr");
+            const th = tag("th", "", fmtBucket(row.period, grouping));
+            th.setAttribute("scope", "row");
+            tr.appendChild(th);
+            METRICS.forEach(([k]) => tr.appendChild(tag("td", "", num(row[k]))));
+            tbody.appendChild(tr);
+          });
+          table.append(thead, tbody);
+        }
+
+        function breakdownRow(label, count, total, opts) {
+          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+          const wrap = tag("div", "bd-row");
+          const head = tag("div", "bd-head");
+          head.appendChild(tag("span", "bd-label", label));
+          const right = tag("span", "bd-value", `${num(count)} · ${pct}%`);
+          if (opts && opts.delta) {
+            const dSpan = tag("span", `bd-delta ${opts.delta.cls}`.trim(), opts.delta.text);
+            dSpan.title = opts.delta.title || "";
+            right.appendChild(dSpan);
+          }
+          head.appendChild(right);
+          const track = tag("div", "bd-track");
+          const fill = tag("div", "bd-fill");
+          fill.style.width = `${count > 0 ? Math.max(pct, 2) : 0}%`;
+          track.appendChild(fill);
+          wrap.append(head, track);
+          return wrap;
+        }
+
+        function renderBreakdowns(r) {
+          const sources = r.expenses_by_source_type || {};
+          const sWrap = byId("source-breakdown");
+          sWrap.replaceChildren();
+          const sTotal = SOURCE_ROWS.reduce((sum, [k]) => sum + (Number(sources[k]) || 0), 0);
+          SOURCE_ROWS.forEach(([k, label]) => {
+            sWrap.appendChild(breakdownRow(label, Number(sources[k]) || 0, sTotal));
+          });
+
+          const conf = r.expense_confirmations || {};
+          const cWrap = byId("confirm-breakdown");
+          cWrap.replaceChildren();
+          const cTotal = CONFIRM_ROWS.reduce((sum, [k]) => sum + (Number(conf[k]) || 0), 0);
+          CONFIRM_ROWS.forEach(([k, label]) => {
+            let delta = null;
+            const cmp = r.compare && r.compare.expense_confirmations && r.compare.expense_confirmations[k];
+            if (cmp) {
+              const cls = cmp.delta > 0 ? "up" : cmp.delta < 0 ? "down" : "";
+              const txt = cmp.delta === 0 ? "= kỳ trước" : `${cmp.delta > 0 ? "+" : "−"}${num(Math.abs(cmp.delta))} so với kỳ trước`;
+              delta = { cls, text: txt, title: `Kỳ trước: ${num(cmp.previous)}` };
+            }
+            cWrap.appendChild(breakdownRow(label, Number(conf[k]) || 0, cTotal, { delta }));
+          });
+
+          const kpis = r.kpis || {};
+          const pWrap = byId("plan-breakdown");
+          pWrap.replaceChildren();
+          const total = Number(kpis.total_rooms) || 0;
+          const plans = [
+            ["free_rooms", "Free · 10 lượt quét / tháng"],
+            ["pro_rooms", "Pro · không giới hạn lượt quét"],
+          ];
+          plans.forEach(([k, label]) => pWrap.appendChild(breakdownRow(label, Number(kpis[k]) || 0, total)));
+          pWrap.appendChild(
+            tag(
+              "p",
+              "bd-total",
+              total > 0
+                ? `Tổng ${num(total)} phòng · ${num(kpis.free_rooms)} Free · ${num(kpis.pro_rooms)} Pro`
+                : "Chưa có phòng nào."
+            )
+          );
+        }
+
+        function renderHeatmap(r) {
+          const host = byId("heatmap");
+          host.replaceChildren();
+          const matrix = Array.isArray(r.peak_hours_heatmap) ? r.peak_hours_heatmap : [];
+          let max = 0;
+          matrix.forEach((row) =>
+            (row || []).forEach((v) => {
+              if (Number(v) > max) max = Number(v);
+            })
+          );
+          const table = tag("table", "heatmap");
+          table.appendChild(
+            tag("caption", "sr-only", "Mật độ tương tác theo thứ trong tuần và giờ (UTC). Ô càng đậm càng nhiều lượt.")
+          );
+          const thead = tag("thead");
+          const hr = tag("tr");
+          const corner = tag("th", "hm-corner");
+          corner.setAttribute("scope", "col");
+          corner.setAttribute("aria-label", "Thứ");
+          hr.appendChild(corner);
+          for (let h = 0; h < 24; h += 1) {
+            const th = tag("th", "", h % 3 === 0 ? String(h) : "");
+            th.setAttribute("scope", "col");
+            th.setAttribute("aria-label", `${h} giờ`);
+            hr.appendChild(th);
+          }
+          thead.appendChild(hr);
+          const tbody = tag("tbody");
+          for (let d = 0; d < 7; d += 1) {
+            const tr = tag("tr");
+            const th = tag("th", "", DAYS_SHORT[d]);
+            th.setAttribute("scope", "row");
+            tr.appendChild(th);
+            for (let h = 0; h < 24; h += 1) {
+              const v = matrix[d] ? Number(matrix[d][h]) || 0 : 0;
+              const lvl = v <= 0 || max <= 0 ? 0 : Math.min(4, Math.ceil((v / max) * 4));
+              const td = tag("td", `h${lvl}`);
+              td.title = `${DAYS_FULL[d]}, ${pad2(h)}:00 — ${num(v)} lượt`;
+              td.appendChild(tag("span", "sr-only", num(v)));
+              tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+          }
+          table.append(thead, tbody);
+          host.appendChild(table);
+        }
+
+        function renderMonths(r) {
+          const items = Array.isArray(r.peak_months) ? r.peak_months : [];
+          const counts = items.map((m) => Number(m.count) || 0);
+          const max = counts.length ? Math.max(...counts) : 0;
+          const maxIdx = max > 0 ? counts.indexOf(max) : -1;
+          const W = 360;
+          const H = 220;
+          const L = 34;
+          const R = 8;
+          const T = 18;
+          const B = 32;
+          const pw = W - L - R;
+          const ph = H - T - B;
+          const scale = niceScale(max, 3);
+          const y = (v) => T + ph - (v / scale.max) * ph;
+          const parts = [];
+          for (let i = 0; i <= 3; i += 1) {
+            const v = (scale.max / 3) * i;
+            const yy = y(v);
+            parts.push(`<line class="grid-line" x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}"></line>`);
+            parts.push(`<text class="axis-text" x="${L - 6}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${num(v)}</text>`);
+          }
+          if (!items.length) {
+            parts.push(`<text class="empty-note" x="${L + pw / 2}" y="${T + ph / 2}" text-anchor="middle">Không có dữ liệu</text>`);
+          } else {
+            const band = pw / items.length;
+            const bw = Math.max(3, Math.min(18, band * 0.58));
+            items.forEach((item, i) => {
+              const v = counts[i];
+              const x = L + band * i + (band - bw) / 2;
+              const title = esc(`${fmtMonthTitle(item.month)}: ${num(v)} lượt`);
+              if (v > 0) {
+                const bh = (v / scale.max) * ph;
+                const yy = T + ph - bh;
+                const cls = i === maxIdx ? "bar" : "bar-dim";
+                parts.push(`<rect class="${cls}" x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(4, bw / 2).toFixed(1)}"><title>${title}</title></rect>`);
+              } else {
+                parts.push(`<rect class="bar-zero" x="${x.toFixed(1)}" y="${(T + ph - 2).toFixed(1)}" width="${bw.toFixed(1)}" height="2" rx="1"><title>${title}</title></rect>`);
+              }
+              const monthNum = Number(String(item.month).split("-")[1]) || 0;
+              parts.push(`<text class="axis-text" x="${(x + bw / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle">T${monthNum}</text>`);
+            });
+          }
+          const label =
+            maxIdx >= 0
+              ? `Cao nhất ${fmtMonthTitle(items[maxIdx].month)} với ${num(max)} lượt.`
+              : "Chưa có hoạt động trong 12 tháng gần nhất.";
+          byId("peak-months").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tháng cao điểm, 12 tháng gần nhất. ${esc(label)}">${parts.join("")}</svg>`;
+          byId("months-note").textContent = maxIdx >= 0 ? `Cao nhất: ${fmtMonthTitle(items[maxIdx].month)} · ${num(max)} lượt` : "Chưa có hoạt động trong 12 tháng gần nhất.";
+        }
+
+        // ---------- Toast & CSV export ----------
+        let toastTimer = 0;
+
+        function showToast(text) {
+          byId("toast-text").textContent = text;
+          byId("toast").hidden = false;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            byId("toast").hidden = true;
+          }, 4200);
+        }
+
+        function filenameFromDisposition(header) {
+          if (!header) return "";
+          const m = /filename="?([^";]+)"?/i.exec(header);
+          return m ? m[1] : "";
+        }
+
+        async function exportCsv() {
+          const q = state.lastQuery;
+          if (!q) return;
+          const btn = byId("export-csv");
+          const label = byId("export-label");
+          const params = new URLSearchParams({
+            start_date: q.start_date,
+            end_date: q.end_date,
+            grouping: q.grouping,
+          });
+          btn.disabled = true;
+          label.textContent = "Đang xuất…";
+          try {
+            const res = await request(`/stats/export.csv?${params.toString()}`);
+            if (res.status === 401) {
+              handleUnauthorized();
+              return;
+            }
+            if (!res.ok) {
+              const err = await readError(res);
+              showToast(mapStatsError(res.status, err.message));
+              return;
+            }
+            const blob = await res.blob();
+            const filename =
+              filenameFromDisposition(res.headers.get("Content-Disposition")) ||
+              `tromate-stats-${q.start_date}-to-${q.end_date}.csv`;
+            const url = URL.createObjectURL(blob);
+            const anchor = byId("download-anchor");
+            anchor.href = url;
+            anchor.download = filename;
+            anchor.click();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            showToast(`Đã xuất ${filename}`);
+          } catch (_) {
+            showToast("Không xuất được CSV. Kiểm tra kết nối rồi thử lại.");
+          } finally {
+            btn.disabled = !state.lastQuery;
+            label.textContent = "Xuất CSV";
+          }
+        }
+
+        // ---------- Room plan ----------
+        function setPlanFeedback(kind, text) {
+          const box = byId("plan-feedback");
+          box.hidden = false;
+          box.className = `inline-status ${kind}`;
+          box.replaceChildren(icon(kind === "ok" ? "i-check-circle" : "i-alert-circle"), tag("span", "", text));
+        }
+
+        function clearPlanFeedback() {
+          const box = byId("plan-feedback");
+          box.hidden = true;
+          box.className = "inline-status";
+          box.replaceChildren();
+        }
+
+        function setPlanBusy(busy) {
+          byId("plan-submit").disabled = busy;
+          byId("plan-confirm-yes").disabled = busy;
+          byId("plan-cancel").disabled = busy;
+          byId("plan-confirm-label").textContent = busy ? "Đang cập nhật…" : "Xác nhận đổi gói";
+        }
+
+        function resetPlanConfirm() {
+          state.pendingPlan = null;
+          byId("plan-confirm").hidden = true;
+          byId("plan-form").hidden = false;
+          byId("plan-confirm-label").textContent = "Xác nhận đổi gói";
+          byId("plan-confirm-yes").disabled = false;
+          byId("plan-cancel").disabled = false;
+        }
+
+        function planError(text) {
+          setPlanFeedback("err", text);
+        }
+
+        function handlePlanSubmit(event) {
+          event.preventDefault();
+          clearPlanFeedback();
+          const input = byId("plan-room-id");
+          const id = input.value.trim().toLowerCase();
+          const plan = byId("plan-type").value;
+          if (!UUID_RE.test(id)) {
+            input.setAttribute("aria-invalid", "true");
+            planError("Mã phòng phải là UUID hợp lệ, ví dụ 11111111-1111-1111-1111-111111111111.");
+            input.focus();
+            return;
+          }
+          input.removeAttribute("aria-invalid");
+          state.pendingPlan = { id, plan };
+          const text = byId("plan-confirm-text");
+          text.replaceChildren();
+          text.append(
+            document.createTextNode("Đổi phòng "),
+            tag("span", "mono", id),
+            document.createTextNode(` sang gói ${plan}? `),
+            document.createTextNode(
+              plan === "PRO"
+                ? "Lượt quét ảnh còn lại sẽ đặt về 999.999. "
+                : "Lượt quét ảnh còn lại sẽ đặt về 10. "
+            ),
+            document.createTextNode("Thay đổi áp dụng ngay.")
+          );
+          byId("plan-form").hidden = true;
+          byId("plan-confirm").hidden = false;
+          byId("plan-confirm-yes").focus();
+        }
+
+        function handlePlanCancel() {
+          if (!state.pendingPlan) return;
+          resetPlanConfirm();
+          clearPlanFeedback();
+          byId("plan-submit").focus();
+        }
+
+        async function confirmPlanChange() {
+          const pending = state.pendingPlan;
+          if (!pending) return;
+          clearPlanFeedback();
+          setPlanBusy(true);
+          let keepBusy = false;
+          try {
+            const res = await request(`/rooms/${pending.id}/plan`, {
+              method: "PATCH",
+              body: { plan_type: pending.plan },
+            });
+            if (res.status === 401) {
+              keepBusy = true;
+              handleUnauthorized();
+              return;
+            }
+            if (!res.ok) {
+              await readError(res);
+              resetPlanConfirm();
+              if (res.status === 404) {
+                planError("Không tìm thấy phòng với mã này. Kiểm tra lại UUID.");
+                byId("plan-room-id").focus();
+              } else if (res.status === 422) {
+                planError("Mã phòng hoặc gói không hợp lệ.");
+                byId("plan-room-id").focus();
+              } else {
+                planError("Không đổi được gói phòng. Vui lòng thử lại.");
+              }
+              return;
+            }
+            const data = await res.json();
+            resetPlanConfirm();
+            const when = fmtDateTime(data.updated_at);
+            setPlanFeedback(
+              "ok",
+              `Đã đổi phòng ${data.room_id} sang gói ${data.plan_type} · còn ${num(data.scans_remaining)} lượt quét${when ? ` · ${when}` : ""}.`
+            );
+            byId("plan-submit").focus();
+            loadReport();
+          } catch (_) {
+            resetPlanConfirm();
+            planError("Không kết nối được máy chủ. Vui lòng thử lại.");
+          } finally {
+            if (!keepBusy) setPlanBusy(false);
+          }
+        }
+
+        // ---------- Wiring ----------
+        let resizeTimer = 0;
+
+        function handleResize() {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            if (!state.report) return;
+            const host = byId("trend-chart");
+            const narrow = host.clientWidth > 0 && host.clientWidth < 520;
+            if (narrow !== state.trendNarrow) renderTrend(state.report);
+          }, 150);
+        }
+
+        function bindEvents() {
+          window.addEventListener("resize", handleResize);
+          byId("login-form").addEventListener("submit", handleLogin);
+          byId("pw-toggle").addEventListener("click", () => {
+            setPwVisible(byId("login-password").type === "password");
+            byId("login-password").focus();
+          });
+          byId("login-totp").addEventListener("input", (event) => {
+            const v = event.target.value.replace(/\D/g, "").slice(0, 6);
+            if (event.target.value !== v) event.target.value = v;
+          });
+          for (const id of ["login-username", "login-password"]) {
+            byId(id).addEventListener("input", () => {
+              byId(id).removeAttribute("aria-invalid");
+              hideLoginAlert();
+            });
+          }
+          byId("logout-btn").addEventListener("click", handleLogout);
+          byId("retry-btn").addEventListener("click", () => loadReport({ initial: !state.report }));
+          byId("refresh-btn").addEventListener("click", () => loadReport());
+
+          document.querySelectorAll("[data-preset]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const preset = btn.dataset.preset;
+              if (preset === "custom") {
+                state.preset = "custom";
+                updatePressed("[data-preset]", "data-preset", "custom");
+                byId("start-date").focus();
+                return;
+              }
+              setDatesForPreset(preset);
+              clearFilterError();
+              byId("start-date").removeAttribute("aria-invalid");
+              byId("end-date").removeAttribute("aria-invalid");
+              loadReport();
+            });
+          });
+
+          for (const id of ["start-date", "end-date"]) {
+            byId(id).addEventListener("change", () => {
+              state.preset = "custom";
+              updatePressed("[data-preset]", "data-preset", "custom");
+              loadReport();
+            });
+          }
+
+          document.querySelectorAll("[data-grouping]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              if (state.grouping === btn.dataset.grouping) return;
+              state.grouping = btn.dataset.grouping;
+              updatePressed("[data-grouping]", "data-grouping", state.grouping);
+              loadReport();
+            });
+          });
+
+          byId("compare-toggle").addEventListener("change", (event) => {
+            state.compare = Boolean(event.target.checked);
+            loadReport();
+          });
+
+          document.querySelectorAll("[data-metric]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              if (state.metric === btn.dataset.metric) return;
+              state.metric = btn.dataset.metric;
+              updatePressed("[data-metric]", "data-metric", state.metric);
+              if (state.report) renderTrend(state.report);
+            });
+          });
+
+          byId("export-csv").addEventListener("click", exportCsv);
+          byId("plan-form").addEventListener("submit", handlePlanSubmit);
+          byId("plan-cancel").addEventListener("click", handlePlanCancel);
+          byId("plan-confirm-yes").addEventListener("click", confirmPlanChange);
+          byId("plan-room-id").addEventListener("input", () => {
+            byId("plan-room-id").removeAttribute("aria-invalid");
+            if (byId("plan-feedback").classList.contains("err")) clearPlanFeedback();
+          });
+          byId("plan-confirm").addEventListener("keydown", (event) => {
+            if (event.key === "Escape") handlePlanCancel();
+          });
+        }
+
+        function init() {
+          bindEvents();
+          const stored = readStoredSession();
+          if (stored) {
+            state.token = stored.token;
+            state.username = stored.username || "Operator";
+            state.expiresAt = stored.expiresAt;
+            scheduleExpiry();
+            enterDashboard();
+          } else {
+            showLogin("", false);
+          }
+        }
+
+        init();
+      })();
+    </script>
+  </body>
+</html>
