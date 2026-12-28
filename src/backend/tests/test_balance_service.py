@@ -236,3 +236,51 @@ async def test_finalize_scan_quota_records_image_scan_event(uow, room) -> None:
     event = uow._session.add.call_args.args[0]
     assert event.event_type == "IMAGE_SCAN"
     assert event.room_id == room.id
+
+
+async def test_share_expense_draft_rejects_departed_creator_or_participant(uow, room) -> None:
+    from app.db.enums import SourceType, SplitType
+    from app.services.errors import ValidationError
+    from app.services.expense_service import CreatedSplitLine, ExpenseDraft, ExpenseService
+
+    hao, an, binh = room.members
+    uow.rooms.get_room.return_value = room
+    draft = ExpenseDraft(
+        draft_id=uuid.uuid4(),
+        room_id=room.id,
+        telegram_chat_id=CHAT,
+        chat_title="P302",
+        creator_telegram_user_id=2,
+        creator_member_id=an.id,
+        creator_display_name="an",
+        creator_username=None,
+        description="Đi chợ",
+        total_amount=150_000,
+        payer_member_id=an.id,
+        payer_name="an",
+        category_id=uuid.uuid4(),
+        category_name="Groceries",
+        split_type=SplitType.EQUAL,
+        splits=(
+            CreatedSplitLine(hao.id, "Hao", 75_000),
+            CreatedSplitLine(an.id, "an", 75_000),
+        ),
+        source_type=SourceType.TEXT,
+        room_window_minutes=1440,
+        auto_confirm_eligible=True,
+        auto_confirm_enabled=True,
+        manual_reason=None,
+        extraction_source="fallback",
+    )
+    service = ExpenseService(extractor=MagicMock(), uow_factory=lambda: uow)
+
+    # Creator left after drafting -> PermissionDeniedError
+    an.status = MemberStatus.LEFT
+    with pytest.raises(PermissionDeniedError):
+        await service.share_expense_draft(draft)
+
+    # Participant left after drafting -> ValidationError
+    an.status = MemberStatus.ACTIVE
+    hao.status = MemberStatus.LEFT_PENDING_SETTLEMENT
+    with pytest.raises(ValidationError):
+        await service.share_expense_draft(draft)

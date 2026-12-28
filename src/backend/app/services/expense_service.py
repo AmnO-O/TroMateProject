@@ -359,6 +359,20 @@ class ExpenseService:
             room = await uow.rooms.get_room(draft.room_id)
             if room is None:
                 raise NotFoundError("Room not found")
+            members_by_id = {m.id: m for m in getattr(room, "members", ())}
+            if members_by_id:
+                departed = {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
+                creator = members_by_id.get(draft.creator_member_id)
+                if creator is None or getattr(creator, "status", None) in departed:
+                    raise PermissionDeniedError(
+                        "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia phòng» để tham gia lại trước khi chia sẻ khoản chi."
+                    )
+                for line in draft.splits:
+                    participant = members_by_id.get(line.member_id)
+                    if participant is None or getattr(participant, "status", None) in departed:
+                        raise ValidationError(
+                            f"Thành viên {line.display_name} đã rời phòng. Hãy tạo lại khoản chi với danh sách thành viên hiện tại."
+                        )
             created = await self._persist_draft_in_uow(
                 uow, room, draft, now=now, card_message_id=card_message_id
             )

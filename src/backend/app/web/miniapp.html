@@ -940,7 +940,7 @@
       .btn-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin .7s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
       #draft-form input:invalid, #invoice-form.scanned input:invalid { outline: 2px solid #d9822b; }
-      .receipt-photo { display: block; max-width: 100%; width: auto; max-height: 220px; object-fit: contain; border-radius: 12px; margin: 8px auto; }
+      .receipt-photo { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; }
 
       /* Room settings screen: UC12 categories, UC13 window vote, UC15 change request, BR09/BR12 members */
       .settings-entry { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -2997,7 +2997,7 @@
         let draft, room, categories;
         try {
           [{draft}, room, {categories}] = await Promise.all(
-            ["/drafts/" + id, "/rooms/current", "/categories"].map(path => api(path).then(readJson)));
+            ["/drafts/" + id, "/rooms/current", "/categories?include_archived=true"].map(path => api(path).then(readJson)));
         } catch (error) { feedback.textContent = error.message; return; }
         feedback.textContent = "";
         const receipt = draft.receipt;
@@ -3149,7 +3149,7 @@
       async function setupInvoice() {
         const form = document.getElementById("invoice-form");
         const card = document.getElementById("invoice-card");
-        if (!card.hidden || card.dataset.initializing) return;
+        if (card.dataset.initializing) return;
         card.dataset.initializing = "true";
         const share = form.querySelector("#bill-share");
         const output = form.querySelector("#bill-result");
@@ -3171,9 +3171,16 @@
         }
         let room;
         try { room = await post(); }
-        catch (error) { console.warn(error.message); return; }
+        catch (error) {
+          card.hidden = true;
+          card.open = false;
+          console.warn(error.message);
+          return;
+        }
         finally { delete card.dataset.initializing; }
         card.hidden = false;
+        form.querySelector("#utilities").replaceChildren();
+        form.querySelector("#bill-members").replaceChildren();
         function reset() {
           revision++;
           review = null;
@@ -3344,7 +3351,11 @@
           form.querySelector("#fees").replaceChildren();
           for (const [name,value] of Object.entries(data.surcharges || {})) addFee(name,value);
         }
-        window.addEventListener("tromate:invoice", event => fill(event.detail));
+        window._tromateFillInvoice = fill;
+        if (!card.dataset.wired) {
+          card.dataset.wired = "1";
+          window.addEventListener("tromate:invoice", event => window._tromateFillInvoice?.(event.detail));
+        }
         if (window.invoiceDraft) fill(window.invoiceDraft);
         const photo = form.querySelector("#bill-photo"), picture = form.querySelector("#bill-image");
         const scanButton = form.querySelector("#bill-scan");
@@ -3409,7 +3420,15 @@
           share.disabled = true;
           form.inert = true;
           try {
-            await post(review.data,review.token);
+            const sharedData = review.data;
+            await post(sharedData, review.token);
+            for (const key of Object.keys(utilities)) {
+              const usedPrice = sharedData[key]?.unit_price;
+              if (usedPrice != null) {
+                room[key + "_price"] = usedPrice;
+                fields[key + "_unit_price"].placeholder = String(usedPrice);
+              }
+            }
             form.reset();
             for (const key of Object.keys(utilities)) {
               fields[key+"_amount"].dataset.auto = "";
@@ -4214,6 +4233,8 @@
           const res = await api("/room/transfer-rep", { method: "POST", body: JSON.stringify({ new_rep_member_id: memberId }) });
           const data = await readJson(res);
           const name = data?.new_rep?.display_name || data?.new_rep?.username || "thành viên mới";
+          const invCard = document.getElementById("invoice-card");
+          if (invCard) { invCard.hidden = true; invCard.open = false; }
           settingsUi.repTransferOpen = false;
           settingsUi.transferMemberId = "";
           settingsUi.transferConfirm = false;
