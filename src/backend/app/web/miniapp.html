@@ -3183,10 +3183,9 @@
           const unit = key === "water" ? "m³" : "kWh";
           const block = document.createElement("fieldset");
           block.innerHTML = `<legend>${label}</legend>
-            <label>Ảnh công tơ ${label.toLowerCase()} (tùy chọn)<input type="file" id="${key}-meter-photo" accept="image/jpeg,image/png,image/webp"></label>
-            <button type="button" id="${key}-meter-scan" class="meter-scan-btn" hidden>Đọc chỉ số ${label.toLowerCase()} từ ảnh (1 lượt quét)</button>
+            <label>Quét ảnh công tơ ${label.toLowerCase()} (tùy chọn)<input type="file" id="${key}-meter-photo" accept="image/jpeg,image/png,image/webp"></label>
             <p id="${key}-meter-status" class="note" role="status" hidden></p>
-            <label>Số tiền (đ, bỏ trống để tính từ chỉ số)<input name="${key}_amount" type="number" min="0"></label>
+            <label>Số tiền (đ, tự tính từ chỉ số)<input name="${key}_amount" type="number" min="0"></label>
             <div class="invoice-pair">
               <label>Chỉ số cũ<input name="${key}_previous" type="number" min="0"></label>
               <label>Chỉ số mới<input name="${key}_current" type="number" min="0"></label>
@@ -3194,25 +3193,41 @@
             <label>Đơn giá (đ/${unit})<input name="${key}_unit_price" type="number" min="1"></label>`;
           form.querySelector("#utilities").append(block);
           const meterPhoto = block.querySelector(`#${key}-meter-photo`);
-          const meterBtn = block.querySelector(`#${key}-meter-scan`);
           const meterStatus = block.querySelector(`#${key}-meter-status`);
-          meterPhoto.onchange = () => {
-            meterBtn.hidden = !meterPhoto.files.length;
-            meterStatus.hidden = true;
-            meterStatus.textContent = "";
+          const amtInput = fields[key+"_amount"];
+          const prevInput = fields[key+"_previous"];
+          const currInput = fields[key+"_current"];
+          const priceInput = fields[key+"_unit_price"];
+          const syncAmount = () => {
+            if (amtInput.value !== "" && amtInput.dataset.auto !== "1") return;
+            const prev = prevInput.value !== "" ? prevInput.valueAsNumber : NaN;
+            const curr = currInput.value !== "" ? currInput.valueAsNumber : NaN;
+            const unitPrice = priceInput.value !== "" ? priceInput.valueAsNumber : Number(room[key+"_price"] || NaN);
+            if (Number.isFinite(prev) && Number.isFinite(curr) && curr >= prev && Number.isFinite(unitPrice) && unitPrice > 0) {
+              amtInput.value = String((curr - prev) * unitPrice);
+              amtInput.dataset.auto = "1";
+            } else if (amtInput.dataset.auto === "1") {
+              amtInput.value = "";
+              amtInput.dataset.auto = "";
+            }
           };
-          meterBtn.onclick = async () => {
-            if (!fields.period.reportValidity()) return;
+          amtInput.addEventListener("input", () => { amtInput.dataset.auto = ""; });
+          for (const el of [prevInput, currInput, priceInput]) el.addEventListener("input", syncAmount);
+          meterPhoto.onchange = async () => {
+            if (!meterPhoto.files.length) {
+              meterStatus.hidden = true;
+              meterStatus.textContent = "";
+              return;
+            }
+            if (!fields.period.value) fields.period.value = new Date().toISOString().slice(0, 7);
             const body = new FormData();
             body.append("utility_type", key.toUpperCase());
             body.append("billing_period", fields.period.value);
             body.append("file", meterPhoto.files[0]);
             reset();
-            const defaultBtnText = meterBtn.textContent;
-            meterBtn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> Đang đọc chỉ số ${label.toLowerCase()}...`;
             block.classList.add("is-scanning");
             meterStatus.hidden = false;
-            meterStatus.textContent = `Đang đọc chỉ số ${label.toLowerCase()}...`;
+            meterStatus.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> Đang đọc chỉ số ${label.toLowerCase()}...`;
             form.inert = true;
             try {
               const {scan} = await readJson(await api("/bills/meter-scan", {method:"POST", body}));
@@ -3221,10 +3236,12 @@
                 NOT_EXPENSE_DOC: `Ảnh không phải công tơ ${label.toLowerCase()}. Hãy chọn lại ảnh hoặc nhập tay.`,
               }[scan.status];
               if (!failed) {
-                if (scan.curr_reading != null) fields[key+"_current"].value = scan.curr_reading;
-                if (scan.prev_reading != null) fields[key+"_previous"].value = scan.prev_reading;
-                if (scan.unit_price != null && !fields[key+"_unit_price"].value) fields[key+"_unit_price"].value = scan.unit_price;
-                fields[key+"_amount"].value = "";
+                if (scan.curr_reading != null) currInput.value = scan.curr_reading;
+                if (scan.prev_reading != null) prevInput.value = scan.prev_reading;
+                if (scan.unit_price != null && !priceInput.value) priceInput.value = scan.unit_price;
+                amtInput.value = "";
+                amtInput.dataset.auto = "1";
+                syncAmount();
                 form.classList.add("scanned");
               }
               const summary = [];
@@ -3246,7 +3263,6 @@
               meterStatus.textContent = error.message || `Không đọc được ảnh công tơ ${label.toLowerCase()}.`;
             } finally {
               block.classList.remove("is-scanning");
-              meterBtn.textContent = defaultBtnText;
               form.inert = false;
             }
           };
