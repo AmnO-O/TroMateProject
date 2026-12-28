@@ -3163,24 +3163,34 @@
           const res = await fetch("/api/miniapp/invoice" + (tariff ? "/tariff" : ""), {method:tariff ? "PUT" : "POST", headers, body:JSON.stringify(body)});
           const result = await readJson(res);
           if (!res.ok) {
-            const error = result.detail;
-            if (Array.isArray(error)) throw Error(error.map(e => e.loc.slice(1).join(".") + ": " + e.msg).join("\n"));
-            throw Error(error?.message || error || "Không tải được hóa đơn.");
+            const detail = result.detail;
+            const err = Error(
+              Array.isArray(detail)
+                ? detail.map(e => e.loc.slice(1).join(".") + ": " + e.msg).join("\n")
+                : (detail?.message || detail || "Không tải được hóa đơn.")
+            );
+            err.status = res.status;
+            throw err;
           }
           return result;
         }
         let room;
         try { room = await post(); }
         catch (error) {
-          card.hidden = true;
-          card.open = false;
+          if (error.status === 403) {
+            card.hidden = true;
+            card.open = false;
+          }
           console.warn(error.message);
           return;
         }
         finally { delete card.dataset.initializing; }
         card.hidden = false;
-        form.querySelector("#utilities").replaceChildren();
-        form.querySelector("#bill-members").replaceChildren();
+        if (card._refreshInvoice) {
+          card._refreshInvoice(room);
+          return;
+        }
+        const syncFns = [];
         function reset() {
           revision++;
           review = null;
@@ -3222,6 +3232,7 @@
           };
           amtInput.addEventListener("input", () => { amtInput.dataset.auto = ""; });
           for (const el of [prevInput, currInput, priceInput]) el.addEventListener("input", syncAmount);
+          syncFns.push(syncAmount);
           meterPhoto.onchange = async () => {
             if (!meterPhoto.files.length) {
               meterStatus.hidden = true;
@@ -3249,7 +3260,7 @@
               }[scan.status];
               if (!failed) {
                 if (scan.curr_reading != null) currInput.value = scan.curr_reading;
-                if (scan.prev_reading != null) prevInput.value = scan.prev_reading;
+                if (scan.prev_reading != null && prevInput.value === "") prevInput.value = scan.prev_reading;
                 if (scan.unit_price != null && !priceInput.value) priceInput.value = scan.unit_price;
                 if (amtInput.value === "" || amtInput.dataset.auto === "1") {
                   amtInput.value = "";
@@ -3266,6 +3277,9 @@
                 if (scan.consumption != null) head.push(`Tiêu thụ ${scan.consumption} ${unit}`);
                 if (scan.calculated_total != null) head.push(`Tạm tính ${formatAmount(scan.calculated_total, false)}`);
                 summary.push(head.join(" · ") + ".");
+                if (scan.prev_reading != null && prevInput.value !== "" && prevInput.valueAsNumber !== scan.prev_reading) {
+                  summary.push(`⚠️ Chỉ số cũ bạn nhập (${prevInput.value}) khác chỉ số kỳ trước đã lưu (${scan.prev_reading}).`);
+                }
                 if (scan.invalid_reading) summary.push("⚠️ Chỉ số mới nhỏ hơn chỉ số cũ — hãy kiểm tra lại.");
                 if (scan.missing_prev_reading) summary.push("Nhập thêm chỉ số cũ để tính tiền tự động.");
                 if (scan.missing_unit_price) summary.push(`Nhập đơn giá ${label.toLowerCase()} (đ/${unit}) để tính tiền tự động.`);
@@ -3325,19 +3339,38 @@
           }
         }
         method.onchange = changeSplit;
-        for (const [id,name] of Object.entries(room.members)) {
-          const row = document.createElement("label");
-          const check = document.createElement("input"), input = document.createElement("input");
-          check.type = "checkbox";
-          check.defaultChecked = true;
-          check.onchange = () => {method.value = "EQUAL"; changeSplit();};
-          input.type = "number";
-          input.required = true;
-          members.push({id,check,input});
-          row.append(check, name, input);
-          form.querySelector("#bill-members").append(row);
+        function renderMembers(nextMembers, preserve) {
+          const prevState = new Map(members.map(m => [m.id, {checked: m.check.checked, val: m.input.value}]));
+          members.length = 0;
+          const wrap = form.querySelector("#bill-members");
+          wrap.replaceChildren();
+          for (const [id, name] of Object.entries(nextMembers)) {
+            const row = document.createElement("label");
+            const check = document.createElement("input"), input = document.createElement("input");
+            const saved = preserve ? prevState.get(id) : null;
+            check.type = "checkbox";
+            check.defaultChecked = true;
+            check.checked = saved ? saved.checked : true;
+            check.onchange = () => {method.value = "EQUAL"; changeSplit();};
+            input.type = "number";
+            input.required = true;
+            input.value = saved ? saved.val : "";
+            input.hidden = input.disabled = !check.checked || method.value === "EQUAL";
+            input.min = input.step = method.value === "CUSTOM_RATIO" ? "0.01" : "1";
+            members.push({id,check,input});
+            row.append(check, name, input);
+            wrap.append(row);
+          }
         }
-        changeSplit();
+        renderMembers(room.members, false);
+        card._refreshInvoice = (freshRoom) => {
+          room = freshRoom;
+          for (const key of Object.keys(utilities)) {
+            fields[key+"_unit_price"].placeholder = room[key+"_price"] || "Nhập khi tính từ chỉ số";
+          }
+          syncFns.forEach(fn => fn());
+          renderMembers(room.members, true);
+        };
         // UC03a can supply a draft before or after the dashboard loads.
         function fill(data) {
           reset();
