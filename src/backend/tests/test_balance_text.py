@@ -79,3 +79,7 @@ def test_room_link_carries_the_group_chat() -> None:
         miniapp_direct_link("tromate_bot", -1001) == "https://t.me/tromate_bot?startapp=room_-1001"
     )
     assert miniapp_direct_link("tromate_bot") == "https://t.me/tromate_bot?startapp=group"
+    assert (
+        miniapp_direct_link("tromate_bot", -1001, open_settings=True)
+        == "https://t.me/tromate_bot?startapp=settings_-1001"
+    )

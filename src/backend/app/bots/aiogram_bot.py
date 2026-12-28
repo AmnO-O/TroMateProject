@@ -1216,7 +1216,9 @@ class AiogramEngine(BotEngine):
                 [
                     InlineKeyboardButton(
                         text="⚙️ Quản lý trong Mini App",
-                        url=miniapp_direct_link(self.username, message.chat.id),
+                        url=miniapp_direct_link(
+                            self.username, message.chat.id, open_settings=True
+                        ),
                     )
                 ]
             ]

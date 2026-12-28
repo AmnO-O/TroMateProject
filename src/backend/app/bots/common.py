@@ -103,12 +103,20 @@ def help_text(library: str) -> str:
     )
 
 
-def miniapp_direct_link(username: str, chat_id: int | None = None) -> str:
+def miniapp_direct_link(
+    username: str, chat_id: int | None = None, *, open_settings: bool = False
+) -> str:
     """Direct Mini App link; with ``chat_id`` the app opens on that room's balances.
 
+    ``open_settings`` opens the room settings screen instead (used by ``/window``).
     ``start_param`` only allows ``[A-Za-z0-9_-]``, which covers negative group ids. It is
     chosen by whoever builds the link, so the API still checks the viewer belongs to the room.
     """
 
-    start = f"room_{chat_id}" if chat_id is not None else "group"
+    if chat_id is None:
+        start = "group"
+    elif open_settings:
+        start = f"settings_{chat_id}"
+    else:
+        start = f"room_{chat_id}"
     return f"https://t.me/{username or 'your_bot'}?startapp={start}"

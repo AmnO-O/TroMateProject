@@ -57,7 +57,10 @@ def validate_session(init_data: str | None, request: Request) -> tuple[Validated
 
 
 def extract_room_chat_id(session: ValidatedInitData) -> int | None:
-    """Extract room Telegram chat_id from initData chat or start_param (room_/expense_/draft_)."""
+    """Extract room chat_id from initData chat or start_param.
+
+    Supported prefixes: ``room_``, ``settings_``, ``expense_``, ``draft_``, ``pay_``.
+    """
 
     if session.chat and "id" in session.chat:
         return int(session.chat["id"])
@@ -65,6 +68,8 @@ def extract_room_chat_id(session: ValidatedInitData) -> int | None:
     try:
         if param.startswith("room_"):
             return int(param.removeprefix("room_"))
+        if param.startswith("settings_"):
+            return int(param.removeprefix("settings_"))
         if param.startswith(("expense_", "draft_", "pay_")):
             return int(param.split("_")[2])
     except (IndexError, ValueError):

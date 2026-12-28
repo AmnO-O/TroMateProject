@@ -418,6 +418,12 @@ async def test_debts_and_window_commands() -> None:
     assert "150,000đ" in replies[0][0]
     assert "2 ngày" in replies[1][0]
     assert "bình chọn" in replies[1][0]
+    # The /window button must open the Mini App on the Room settings screen, not the dashboard.
+    window_markup = replies[1][1]
+    assert (
+        window_markup.inline_keyboard[0][0].url
+        == "https://t.me/tromate_bot?startapp=settings_-100999"
+    )
 
     await engine.bot.session.close()
 
