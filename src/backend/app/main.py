@@ -46,6 +46,10 @@ async def miniapp_page() -> FileResponse:
     return FileResponse(WEB_DIR / "miniapp.html", media_type="text/html")
 
 
+async def operator_page() -> FileResponse:
+    return FileResponse(WEB_DIR / "operator.html", media_type="text/html")
+
+
 async def root() -> RedirectResponse:
     return RedirectResponse(url="/docs")
 
@@ -138,6 +142,7 @@ def create_app(
     app.include_router(operator.router, prefix="/api/operator")
     app.include_router(create_webhook_router(settings))
     app.add_api_route("/miniapp", miniapp_page, methods=["GET"], include_in_schema=False)
+    app.add_api_route("/operator", operator_page, methods=["GET"], include_in_schema=False)
     app.add_api_route("/", root, methods=["GET"], include_in_schema=False)
     return app
 

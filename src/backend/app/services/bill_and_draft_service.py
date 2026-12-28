@@ -28,6 +28,7 @@ from app.adapters.image_store import (
     validate_image_upload,
 )
 from app.adapters.vnd_parser import extract_expense_fallback
+from app.repositories.usage_repository import UsageRepository
 from app.db.enums import (
     ApprovalDecision,
     ExpenseStatus,
@@ -421,8 +422,10 @@ class BillAndDraftService:
         *,
         counts_towards_quota: bool,
         now: datetime,
+        user_id: uuid.UUID | None = None,
     ) -> int | None:
         if counts_towards_quota:
+            remaining: int | None = None
             if room.plan_type == PlanType.FREE:
                 before = room.scans_remaining
                 consumed = await uow.rooms.try_consume_scan(room.id)
@@ -434,8 +437,15 @@ class BillAndDraftService:
                         f"Lượt quét sẽ được làm mới vào ngày {reset_date}.",
                         code="SCAN_QUOTA_EXHAUSTED",
                     )
-                return room.scans_remaining if room.scans_remaining < before else max(0, before - 1)
-            return None
+                remaining = (
+                    room.scans_remaining if room.scans_remaining < before else max(0, before - 1)
+                )
+            session = getattr(uow, "_session", None)
+            if session is not None and hasattr(session, "add") and hasattr(session, "flush"):
+                await UsageRepository(session).record_event(
+                    "IMAGE_SCAN", user_id=user_id, room_id=room.id
+                )
+            return remaining
 
         # Failed OCR (UNREADABLE / NOT_EXPENSE_DOC): never deduct monthly scan quota,
         # only increment the 1-hour spam error counter.
@@ -546,10 +556,15 @@ class BillAndDraftService:
         category_id: uuid.UUID | None = None,
         category_name: str | None = None,
         default_name: str = "Other",
+        allow_archived_id: uuid.UUID | None = None,
     ) -> Category:
         if category_id is not None:
             category = await uow.rooms.get_category(category_id)
-            if category is None or category.room_id != room_id or category.is_archived:
+            if (
+                category is None
+                or category.room_id != room_id
+                or (category.is_archived and category.id != allow_archived_id)
+            ):
                 raise ValidationError("Danh mục không hợp lệ.")
             return category
         lookup_name = (category_name or default_name).strip() or default_name
@@ -668,6 +683,7 @@ class BillAndDraftService:
                 room,
                 counts_towards_quota=ocr_result.counts_towards_quota,
                 now=now,
+                user_id=member.user_id,
             )
 
             hint_name = (
@@ -1060,6 +1076,7 @@ class BillAndDraftService:
                 uow,
                 room.id,
                 category_id=category_id if category_id is not None else expense.category_id,
+                allow_archived_id=expense.category_id,
             )
 
             effective_participants = participant_member_ids
@@ -1340,6 +1357,7 @@ class BillAndDraftService:
                 room,
                 counts_towards_quota=ocr_result.counts_towards_quota,
                 now=now,
+                user_id=member.user_id,
             )
 
             setting = await utility_repo.get_setting(room.id, utility_type)
@@ -1424,6 +1442,7 @@ class BillAndDraftService:
                 room,
                 counts_towards_quota=ocr_result.counts_towards_quota,
                 now=now,
+                user_id=member.user_id,
             )
 
             utility_repo = UtilityRepository(uow._session)
@@ -1749,6 +1768,8 @@ class BillAndDraftService:
             room, viewer = await self._load_room_and_member(
                 uow, chat_id, telegram_user_id, require_active=False
             )
+            if viewer.status == MemberStatus.LEFT:
+                raise PermissionDeniedError("Bạn đã rời phòng này.")
 
             history_limited = False
             settled_since: datetime | None = None

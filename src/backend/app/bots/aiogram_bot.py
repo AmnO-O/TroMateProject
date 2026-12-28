@@ -69,7 +69,7 @@ from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.repositories.usage_repository import UsageRepository
 from app.services.balance_service import BalanceService
 from app.services.bill_and_draft_service import BillAndDraftService
-from app.services.errors import ConflictError, ServiceError
+from app.services.errors import ConflictError, PermissionDeniedError, ServiceError
 from app.services.expense_service import ExpenseDraft, ExpenseReview, ExpenseService
 from app.services.room_service import RoomService
 from app.services.room_settings_service import RoomSettingsService
@@ -387,7 +387,13 @@ class AiogramEngine(BotEngine):
                         text="Open TroMate Mini App",
                         url=miniapp_direct_link(self.username, chat_id),
                     )
-                ]
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🙋 Điểm danh tham gia phòng",
+                        callback_data=CALLBACK_PREFIX_ROOM_JOIN,
+                    )
+                ],
             ]
         )
 
@@ -424,6 +430,7 @@ class AiogramEngine(BotEngine):
                 telegram_user_id=message.from_user.id,
                 display_name=message.from_user.full_name,
                 username=message.from_user.username,
+                reactivate=False,
             )
 
     async def _record_usage_event(
@@ -807,17 +814,17 @@ class AiogramEngine(BotEngine):
                 )
         except ServiceError as exc:
             # The quota message carries the reset date (UC01-AF02).
-            await message.answer(
-                f"⚠️ {escape(exc.message)}\n"
-                "Bạn vẫn có thể ghi bằng chữ: <code>/new Đi chợ 150k chia tao với Nam</code>"
-            )
+            if isinstance(exc, PermissionDeniedError):
+                await message.answer(
+                    f"⚠️ {escape(exc.message)}\n"
+                    "Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia phòng» để tham gia lại."
+                )
+            else:
+                await message.answer(
+                    f"⚠️ {escape(exc.message)}\n"
+                    "Bạn vẫn có thể ghi bằng chữ: <code>/new Đi chợ 150k chia tao với Nam</code>"
+                )
             return
-
-        await self._record_usage_event(
-            "IMAGE_SCAN",
-            telegram_chat_id=message.chat.id,
-            telegram_user_id=message.from_user.id,
-        )
 
         retry = "hoặc nhập bằng chữ: <code>/new Nội dung Số_tiền</code>"
         if scan.status == "UNREADABLE":
@@ -1216,7 +1223,9 @@ class AiogramEngine(BotEngine):
                 [
                     InlineKeyboardButton(
                         text="⚙️ Quản lý trong Mini App",
-                        url=miniapp_direct_link(self.username, message.chat.id),
+                        url=miniapp_direct_link(
+                            self.username, message.chat.id, open_settings=True
+                        ),
                     )
                 ]
             ]
