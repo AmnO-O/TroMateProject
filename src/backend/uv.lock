@@ -2070,7 +2070,7 @@ wheels = [
 
 [[package]]
 name = "tromate-backend"
-version = "0.3.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

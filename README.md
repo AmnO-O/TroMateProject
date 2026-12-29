@@ -1,6 +1,6 @@
 # TroMate — Roommate Expense & Rent Reconciliation Bot
 
-[![Status](https://img.shields.io/badge/Status-PA5%20Release%20Candidate%20v0.3.0-blue.svg)](#status)
+[![Status](https://img.shields.io/badge/Status-Released%20v1.0.0%20(PA5)-brightgreen.svg)](#status)
 ![Course](https://img.shields.io/badge/Course-CS300%20(24A01)-green.svg)
 [![Group](https://img.shields.io/badge/Group-06-orange.svg)](#team)
 [![Platform](https://img.shields.io/badge/Platform-Telegram%20Mini%20App-2CA5E0.svg)](#platform-and-services)
@@ -14,6 +14,7 @@ Practical assignments for **Elements of Software Engineering** (24A01) — Advan
 ## Quick Links
 
 - **GitHub Repository:** [AmnO-O/TroMateProject](https://github.com/AmnO-O/TroMateProject)
+- **Latest Release:** [v1.0.0 (PA5 Final Release)](https://github.com/AmnO-O/TroMateProject/releases/tag/v1.0.0)
 - **Jira Board:** [APCS CS300 Jira](https://apcs24-cs300.atlassian.net/jira)
 - **User Survey Form:** [Google Forms Survey](https://docs.google.com/forms/d/e/1FAIpQLScM5yP4aliMYLqN7aDY88b7SqNZ4aVUaF5TYSiHEhPrL0CenA/viewform)
 - **Quickstart Guide:** [Setup & Getting Started](#quickstart)
@@ -142,7 +143,7 @@ TroMate lives inside your roommate group chat (Telegram bot + Mini App) and hand
 
 ## Key Features
 
-PA5 release candidate **v0.3.0** covers these 11 use cases ([scope matrix](docs/requirements/pa5-scope-matrix.md)):
+Release **[v1.0.0](https://github.com/AmnO-O/TroMateProject/releases/tag/v1.0.0)** (PA5) covers these 11 use cases ([scope matrix](docs/requirements/pa5-scope-matrix.md)):
 
 | Feature | Use case | Description |
 |---|---|---|
@@ -272,7 +273,7 @@ TroMateProject/
 
 ## Status
 
-**Current Phase:** `Transition Phase (Sprint 5 / PA5 release candidate v0.3.0)`
+**Current Phase:** `Released — v1.0.0 (Sprint 5 / PA5 Final Release)`
 
 - [x] Project Proposal & Tool Setup (PA0)
 - [x] Problem Validation & User Survey
@@ -284,8 +285,8 @@ TroMateProject/
 - [x] **Weekly Reports 03 & 04 (PA2)**
 - [x] **System Context, Component Diagram, DB Schema/ERD, UI Design, & Use Case Spec v2.0 (PA3)**
 - [x] **Weekly Reports 05 & 06 (PA3)**
-- [x] Construction Phase — UC01 and UC05 working software, v0.2.0 (Sprint 4 / PA4)
-- [ ] Transition Phase — Final Release & Acceptance (Sprint 5 / PA5)
+- [x] Construction Phase — UC01 and UC05 working software, [v0.2.0](https://github.com/AmnO-O/TroMateProject/releases/tag/v0.2.0) (Sprint 4 / PA4)
+- [x] Transition Phase — Final Release & Acceptance, [v1.0.0](https://github.com/AmnO-O/TroMateProject/releases/tag/v1.0.0) (Sprint 5 / PA5)
 
 ---
 

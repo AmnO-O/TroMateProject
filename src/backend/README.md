@@ -1,4 +1,4 @@
-# TroMate Backend — PA5 Release Candidate (v0.3.0)
+# TroMate Backend — Release v1.0.0 (PA5)
 
 FastAPI backend for the TroMate Telegram bot and Mini App, with PostgreSQL (Neon)
 persistence, `python-telegram-bot` / `aiogram` / `pyTelegramBotAPI` adapters, and
@@ -90,7 +90,7 @@ that rechecking the dashboard during initialization preserves utility amounts.
 
 ## What is included
 
-- FastAPI app (`v0.3.0`) with `/health`, `/webhook/telegram`, `/miniapp`, `/operator` and a
+- FastAPI app (`v1.0.0`) with `/health`, `/webhook/telegram`, `/miniapp`, `/operator` and a
   protected Mini App API (see [API](#api)).
 - Settlement with VietQR (UC08, UC09), a background scheduler for automatic confirmation and
   reminders (UC06, UC10), receipt, invoice and meter photo reading (UC03a, UC04).
@@ -284,7 +284,7 @@ use a cache-busting query string (for example `?v=2`) when iterating.
 {
   "status": "ok",
   "library": "aiogram",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "bot_username": "tromate_dev_bot",
   "webhook_path": "/webhook/telegram"
 }
