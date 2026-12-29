@@ -911,11 +911,22 @@
       :is(#invoice-form, #draft-form, #expense-form) input[type=checkbox] {
         accent-color: var(--brand-teal); width: 16px; height: 16px; cursor: pointer;
       }
-      input[type=file]::file-selector-button {
-        border: 1px solid var(--border-default); border-radius: 8px; margin-right: 10px;
-        background: var(--brand-teal-soft); color: var(--brand-teal);
-        padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+      .file-picker {
+        display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px;
+        margin-top: 6px; padding: 6px 10px; border: 1px solid var(--border-default); border-radius: 10px;
+        background: var(--bg-canvas); cursor: pointer;
       }
+      .file-picker:has(input:focus-visible) { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+      .file-picker-btn {
+        border: 1px solid var(--border-default); border-radius: 8px; flex-shrink: 0;
+        background: var(--brand-teal-soft); color: var(--brand-teal);
+        padding: 5px 12px; font-size: 13px; font-weight: 700;
+      }
+      .file-picker-name {
+        font-size: 13px; font-weight: 500; color: var(--text-muted);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .file-picker.has-file .file-picker-name { color: var(--text-ink); }
       #draft-form { display: grid; gap: 16px; }
       #draft-form fieldset { min-width: 0; border: 1px solid var(--border-default); border-radius: 12px; padding: 14px; margin: 0 0 12px; }
       #draft-form legend { font-weight: 600; padding: 0 4px; }
@@ -2865,6 +2876,7 @@
         paymentPart("proof-image").hidden = true;
         if (payment.proof_attachment_id) showPaymentProof(payment.proof_attachment_id, ticket);
         paymentPart("proof").value = "";
+        paymentPart("proof")._syncPicker?.();
         paymentPart("proof-label").hidden = !toPay;
         paymentPart("ref").value = payment.transaction_ref || "";
         paymentPart("ref-label").hidden = !(isPayer && inReview);
@@ -3215,6 +3227,7 @@
             <label>Đơn giá (đ/${unit})<input name="${key}_unit_price" type="number" min="1"></label>`;
           form.querySelector("#utilities").append(block);
           const meterPhoto = block.querySelector(`#${key}-meter-photo`);
+          setupFilePicker(meterPhoto);
           const meterStatus = block.querySelector(`#${key}-meter-status`);
           const amtInput = fields[key+"_amount"];
           const prevInput = fields[key+"_previous"];
@@ -3294,6 +3307,7 @@
               meterStatus.textContent = error.message || `Không đọc được ảnh công tơ ${label.toLowerCase()}.`;
             } finally {
               meterPhoto.value = "";
+              meterPhoto._syncPicker?.();
               block.classList.remove("is-scanning");
               form.inert = false;
             }
@@ -3394,6 +3408,7 @@
         }
         if (window.invoiceDraft) fill(window.invoiceDraft);
         const photo = form.querySelector("#bill-photo"), picture = form.querySelector("#bill-image");
+        setupFilePicker(photo);
         const scanButton = form.querySelector("#bill-scan");
         photo.onchange = () => {
           URL.revokeObjectURL(picture.src);
@@ -4475,6 +4490,31 @@
       document.getElementById("settings-retry").addEventListener("click", () => loadSettings());
       document.getElementById("settings-left-done").addEventListener("click", closeSettings);
       document.getElementById("open-settings").addEventListener("click", openSettings);
+
+      function setupFilePicker(input) {
+        if (!input || input._syncPicker) return;
+        const box = document.createElement("span");
+        box.className = "file-picker";
+        const btn = document.createElement("span");
+        btn.className = "file-picker-btn";
+        btn.textContent = "Chọn ảnh";
+        const name = document.createElement("span");
+        name.className = "file-picker-name";
+        name.textContent = "Chưa chọn ảnh";
+        input.parentNode.insertBefore(box, input);
+        input.classList.add("sr-only");
+        box.append(input, btn, name);
+        const sync = () => {
+          const file = input.files && input.files[0];
+          name.textContent = file ? file.name : "Chưa chọn ảnh";
+          box.classList.toggle("has-file", Boolean(file));
+        };
+        input.addEventListener("change", sync);
+        input.form?.addEventListener("reset", () => setTimeout(sync, 0));
+        input._syncPicker = sync;
+        sync();
+      }
+      setupFilePicker(document.getElementById("payment-proof"));
 
       document.getElementById("recheck").addEventListener("click", load);
       document.getElementById("retry-btn").addEventListener("click", load);
