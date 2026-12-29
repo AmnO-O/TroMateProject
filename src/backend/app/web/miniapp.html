@@ -1382,7 +1382,7 @@
         <div id="payment-details" class="detail-grid" hidden></div>
         <img id="payment-proof-image" class="receipt-photo" alt="Ảnh xác nhận chuyển khoản" hidden>
         <label id="payment-proof-label" hidden>
-          Ảnh xác nhận của ngân hàng (không bắt buộc)
+          Minh chứng (không bắt buộc)
           <input id="payment-proof" type="file" accept="image/jpeg,image/png,image/webp">
         </label>
         <label id="payment-ref-label" hidden>
@@ -2871,10 +2871,13 @@
 
         const actions = paymentPart("actions");
         actions.replaceChildren();
-        const addButton = (label, run, primary = false) => {
+        const addButton = (label, run, primary = false, subtle = false) => {
           const button = document.createElement("button");
           button.type = "button";
-          button.className = (primary ? "btn-primary" : "btn-secondary") + " full-width";
+          button.className = subtle
+            ? "link-btn center"
+            : (primary ? "btn-primary" : "btn-secondary") + " full-width";
+          if (subtle) { button.style.width = "100%"; button.style.color = "var(--text-muted)"; }
           button.textContent = label;
           button.onclick = run;
           actions.append(button);
@@ -2905,9 +2908,9 @@
             body.append("proof", photo);
             return { body };
           }, true);
-          addButton("Chưa chắc đã chuyển được", () => paymentNotice(
-            "Hãy kiểm tra lịch sử giao dịch của ngân hàng trước khi báo. Khoản nợ vẫn được giữ nguyên."));
           addAction("Thông tin tài khoản sai", "wrong-bank");
+          addButton("Chưa chắc đã chuyển được", () => paymentNotice(
+            "Hãy kiểm tra lịch sử giao dịch của ngân hàng trước khi báo. Khoản nợ vẫn được giữ nguyên."), false, true);
         }
         if (isRecipient && (payment.status === "PAID" || inReview)) {
           addAction("Tôi đã nhận được tiền", "confirm", null, true);
