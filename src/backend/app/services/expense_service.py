@@ -365,13 +365,15 @@ class ExpenseService:
                 creator = members_by_id.get(draft.creator_member_id)
                 if creator is None or getattr(creator, "status", None) in departed:
                     raise PermissionDeniedError(
-                        "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia phòng» để tham gia lại trước khi chia sẻ khoản chi."
+                        "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia "
+                        "phòng» để tham gia lại trước khi chia sẻ khoản chi."
                     )
                 for line in draft.splits:
                     participant = members_by_id.get(line.member_id)
                     if participant is None or getattr(participant, "status", None) in departed:
                         raise ValidationError(
-                            f"Thành viên {line.display_name} đã rời phòng. Hãy tạo lại khoản chi với danh sách thành viên hiện tại."
+                            f"Thành viên {line.display_name} đã rời phòng. Hãy tạo lại "
+                            "khoản chi với danh sách thành viên hiện tại."
                         )
             created = await self._persist_draft_in_uow(
                 uow, room, draft, now=now, card_message_id=card_message_id
@@ -446,7 +448,8 @@ class ExpenseService:
             MemberStatus.LEFT_PENDING_SETTLEMENT,
         }:
             raise PermissionDeniedError(
-                "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia phòng» để tham gia lại trước khi ghi khoản chi."
+                "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia "
+                "phòng» để tham gia lại trước khi ghi khoản chi."
             )
 
         # Reuse eager-loaded room.members directly in RAM (no extra list_members query)

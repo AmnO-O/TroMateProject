@@ -28,7 +28,6 @@ from app.adapters.image_store import (
     validate_image_upload,
 )
 from app.adapters.vnd_parser import extract_expense_fallback
-from app.repositories.usage_repository import UsageRepository
 from app.db.enums import (
     ApprovalDecision,
     ExpenseStatus,
@@ -52,6 +51,7 @@ from app.db.models import (
     RoomUtilitySetting,
 )
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from app.repositories.usage_repository import UsageRepository
 from app.repositories.utility_repository import CategorySpendRow, UtilityRepository
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.services.expense_parser import ExpenseParser, MemberContext, normalize_vnd_amount

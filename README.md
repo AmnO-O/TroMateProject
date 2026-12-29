@@ -1,6 +1,6 @@
 # TroMate — Roommate Expense & Rent Reconciliation Bot
 
-[![Status](https://img.shields.io/badge/Status-Construction%20Phase%20(Sprint%204%20%2F%20PA4)-blue.svg)](#status)
+[![Status](https://img.shields.io/badge/Status-PA5%20Release%20Candidate%20v0.3.0-blue.svg)](#status)
 ![Course](https://img.shields.io/badge/Course-CS300%20(24A01)-green.svg)
 [![Group](https://img.shields.io/badge/Group-06-orange.svg)](#team)
 [![Platform](https://img.shields.io/badge/Platform-Telegram%20Mini%20App-2CA5E0.svg)](#platform-and-services)
@@ -74,9 +74,11 @@ Fill in the collected credentials:
 - `TELEGRAM_BOT_TOKEN`: Bot token from @BotFather in Step 4.
 - `TELEGRAM_WEBHOOK_SECRET`: Random secret string (16–256 characters of `[A-Za-z0-9_-]`, e.g. `tromatesecret123456`).
 - `PUBLIC_BASE_URL`: Public HTTPS tunnel URL from Step 3 without a trailing slash (e.g. `https://your-domain.trycloudflare.com`).
-- `BOT_LIBRARY`: Keep default `aiogram` (required for `/new` and UC01/UC05 flows).
+- `OPERATOR_JWT_SECRET`: **Must be replaced.** The app refuses to start with the example value. Generate one with
+  `uv run python -c "import secrets; print(secrets.token_hex(32))"`.
+- `BOT_LIBRARY`: Keep default `aiogram` (required for every expense, photo and reminder flow).
 - `AUTO_SET_WEBHOOK`: Set `true` to auto-register the webhook with Telegram on startup.
-- `GEMINI_API_KEY` *(optional)*: Google AI Studio API key for `gemini-3.5-flash-lite`. If blank, falls back to the built-in regex VND parser.
+- `GEMINI_API_KEY` *(optional)*: Google AI Studio API key for `gemini-3.5-flash-lite`. If blank, text falls back to the built-in VND parser and photos to the local OCR engine, which reads less reliably.
 
 Apply database schema migrations:
 ```bash
@@ -90,7 +92,8 @@ In `src/backend` (Terminal 2):
 ```bash
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
-> The application automatically registers the webhook with Telegram. Check webhook status anytime:
+> The bot token must be real: the application calls Telegram on startup and stops if the token is rejected.
+> It then registers the webhook. Check `http://127.0.0.1:8000/health`, and the webhook status with:
 > `uv run python scripts/manage_webhook.py info`
 
 ---
@@ -104,43 +107,63 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
    - Specific members: `/new Mua bình nước 60k chia tao với Nam`
    - Utilities/Rent: `/new Tiền điện tháng 11 hết 650k`
    - Tap `[✓ Chia sẻ]` to broadcast the draft card to the room.
-3. **Confirm / Reject (UC05)**: Roommates tap `[✓ Đồng ý]` or `[✕ Từ chối]` with a reason. Expenses auto-commit after the review window expires.
+3. **Confirm / Reject (UC05)**: Roommates tap `[✓ Đồng ý]` or `[✕ Từ chối]` with a reason. Eligible text expenses are confirmed automatically once the room's review window (1–30 days) ends. Rooms without a window, photo expenses, rent and utilities always need manual approval.
 4. **/balance** (in group): View live debt balances and simplified debt settlement transfers. Tap `🔄 Làm mới` to update.
-5. **/app**: Open the embedded Mini App to inspect room transactions and VietQR payment codes.
+5. **Receipt photo (UC03a)**: Send a photo in the group with the caption `/new`, check the values the bot read, then share.
+6. **/debts** (in group): See the transfers you owe and pay them by VietQR. The recipient confirms receipt before the debt is cleared.
+7. **/app**: Open the Mini App for the room overview, history, landlord invoice and meter photos (Room Rep), bank accounts and payments.
 
 #### Run Automated Tests
+
+From `src/backend`, after `uv sync --all-extras`:
+
+| Suite | Command | Needs |
+|---|---|---|
+| Unit tests with coverage | `uv run --all-extras --group system python -m tests.unit` | Nothing else (about 1 minute) |
+| System/UI tests with coverage | `uv run --all-extras --group system python -m tests.system` | Chromium and PostgreSQL server programs (6–10 minutes) |
+| Lint | `uv run ruff check .` | Nothing else |
+
+Install Chromium once before the system tests:
+
 ```bash
-uv run --extra all pytest -v
-uv run --all-extras --group system python -m tests.unit   # unit tests with coverage report
-uv run ruff check .
+uv run --all-extras --group system playwright install --with-deps chromium-headless-shell
 ```
+
+Neither suite needs a `.env`, a Telegram account or a Gemini key. Reports are written to `unit-test-results/` and
+`system-test-results/`. The [backend README](src/backend/README.md#tests-and-lint) covers database tests and options.
 
 ---
 
 ## Overview
 
-TroMate lives directly inside your roommate group chat (Telegram Bot + Mini App) and handles all the shared bookkeeping nobody wants to do manually:
-
-- **Natural-Language Chat Logging:** Turn everyday messages like *"mua nước 50k chia 3"* instantly into structured ledger entries.
-- **OCR Rent Bill Parsing:** Extract base rent, electricity/water meter readings, and surcharges from photo invoices (written or printed).
-- **Debt Simplification:** Automatically minimize circular debts so members settle with the fewest possible transfers.
-- **One-Tap VietQR Settlement:** Generate exact-amount VietQR codes for instant transfers. *Scan ≠ Paid*: treasurer verifies receipt before clearing debt.
+TroMate lives inside your roommate group chat (Telegram bot + Mini App) and handles the shared bookkeeping nobody wants to do manually: logging expenses, reading bills, agreeing on splits, and settling debts with the fewest transfers.
 
 ---
 
 ## Key Features
 
-| Feature | Description |
-|---|---|
-| **Natural-Language Parsing** | Turns chat text (and text + photo context) into an expense — amount, payer, beneficiaries and description — defaulting to an equal split. |
-| **Rent Bill OCR & Meter Scanner** | Reads the rent invoice (base rent, electricity/water readings, surcharges) and cross-checks the hallway meters against it. |
-| **Usage Anomaly Detector** | Flags consumption spikes against a 3-month baseline (possible leaks or faults). |
-| **Debt Simplification** | Solves minimum cash flow on the member graph to cancel circular debts and minimize transfers. |
-| **VietQR Settlement** | EMVCo/NAPAS QR pre-filled with the exact amount and memo; the payee taps *Confirm Received*. |
-| **Polite Automated Reminders** | Scheduled notifications for unsettled balances with direct VietQR quick-action buttons. |
-| **Monthly Report** | End-of-month infographics: electricity/water, shared meals, average per person and trends. |
-| **Confirmation State Machine** | Expenses start `PENDING` with Agree / Reject / Edit, auto-commit after 5 minutes (opt-out), and freeze on rejection. |
-| **Mini App / Personal Ledger** | Personal ledger, balance sheets, room overview, filterable history log, and group settings. |
+PA5 release candidate **v0.3.0** covers these 11 use cases ([scope matrix](docs/requirements/pa5-scope-matrix.md)):
+
+| Feature | Use case | Description |
+|---|---|---|
+| **Natural-language logging** | UC01, UC03b | `/new` turns Vietnamese text into a draft with amount, category, participants and an equal or exact-amount split. The sender reviews it before sharing. |
+| **Receipt photos** | UC03a | Reads merchant, items and total from a photo. The sender corrects the values before sharing. |
+| **Landlord invoice and meters** | UC04 | The Room Rep fills in rent, electricity, water and surcharges by hand or from a photo, sees mismatches, and previews the split. |
+| **Review** | UC05 | Members agree or reject with a reason. A rejection freezes the expense until its creator edits or cancels it. |
+| **Automatic confirmation** | UC06 | Eligible text expenses are confirmed when the room's 1–30 day window ends. |
+| **Debt simplification** | UC07 | Suggests the minimum number of transfers (exact for up to 15 members with a balance, greedy above that). |
+| **Settlement and VietQR** | UC08, UC09 | QR code with the exact amount and reference. Only the recipient's confirmation clears the debt. |
+| **Debt reminders** | UC10 | One polite reminder after 24 hours of debt and one after 48 hours. |
+| **Mini App** | UC11 | Room overview, personal balance, filterable history, invoices and payments. |
+
+### Known Limitations
+
+- UC12–UC15 (categories, window voting, operator statistics, window change requests) have code in the repository but are outside the PA5 release scope. In UC13, a tie between two windows picks the larger one instead of their mean (SYS-DEF-05).
+- Usage anomaly detection, monthly reports, chores and a shared fund are not implemented.
+- Expense, photo and reminder flows work only with `BOT_LIBRARY=aiogram`.
+- Free rooms can read 10 photos per month. Text entry stays available.
+- A debt reminder that Telegram fails to deliver is not sent again.
+- Remaining defects and their status are listed in [`docs/test/TestReport.xlsx`](docs/test/TestReport.xlsx).
 
 ---
 
@@ -148,22 +171,21 @@ TroMate lives directly inside your roommate group chat (Telegram Bot + Mini App)
 
 ```mermaid
 flowchart LR
-    A["Member / Treasurer"] -->|"message or bill photo"| B["TroMate Bot<br/>(NLP + OCR)"]
-    B --> C[("Group Ledger")]
-    C --> D["Debt Simplification"]
-    D --> E["VietQR"]
-    E --> F["Bank App"]
-    F -->|"transfer"| G["Treasurer confirms receipt"]
-    G --> C
+    A["Member"] -->|"message or photo"| B["TroMate Bot<br/>(parser + OCR)"]
+    B --> D["Draft reviewed by sender"]
+    D --> E["Room agrees<br/>or window ends"]
+    E --> C[("Room ledger")]
+    C --> F["Minimum transfers"]
+    F --> G["VietQR payment"]
+    G --> H["Recipient confirms receipt"]
+    H --> C
 ```
 
-### Primary User Journeys
+1. **Daily expense:** `/new` → draft → share → roommates agree or reject → ledger.
+2. **Monthly bill:** the Room Rep opens the invoice form → optional photo reading → review and preview → everyone approves → ledger.
+3. **Settlement:** `/debts` or the Mini App → VietQR → bank transfer → payer reports it → recipient confirms → ledger.
 
-1. **Daily Expense:** Message in chat (`/new`) → bot parses → `PENDING` expense broadcast with *Agree / Reject / Edit* → auto-commits after 5 minutes → group ledger.
-2. **Monthly Rent Bill:** Bill photo → OCR extraction → human review/approval → offset advances → minimize debts → per-member VietQR → treasurer confirms receipt.
-3. **Debt Settlement:** Settle balance → generate dynamic VietQR → transfer via mobile banking app → debtor self-reports → recipient confirms.
-
-Detailed user flows and interactive screens are documented in [`pa/PA2-Group06/ui-prototyping/UI_PROTOTYPING.md`](pa/PA2-Group06/ui-prototyping/UI_PROTOTYPING.md).
+Early user flows and screens are documented in [`pa/PA2-Group06/ui-prototyping/UI_PROTOTYPING.md`](pa/PA2-Group06/ui-prototyping/UI_PROTOTYPING.md).
 
 ---
 
@@ -173,10 +195,12 @@ TroMate is designed as a **zero-install, mobile-first** application utilizing fr
 
 | Component / Service | Technology | Details / Access |
 |---|---|---|
-| **User Interface** | Telegram Bot API + Mini App (TMA) | Chat bot interface and embedded Web App shell built with React / Tailwind CSS |
-| **Payment Gateway** | VietQR (NAPAS 247) | Dynamic QR code generation with pre-filled amount and structured transfer syntax |
-| **Backend & Database** | Python / FastAPI, Redis, PostgreSQL | Webhook adapters, state machine, group locks, and ledger storage |
-| **Vision & OCR** | Google Cloud Vision / Tesseract | Bill invoice text extraction and meter scanning |
+| **User Interface** | Telegram Bot API + Mini App | Group chat bot and one HTML/JavaScript page served by the backend |
+| **Payment** | VietQR (NAPAS 247) | QR codes generated locally with amount and reference; the app never moves money |
+| **Backend** | Python 3.12 / FastAPI / aiogram | Webhook, Mini App API, in-process scheduler |
+| **Database** | PostgreSQL 16 or Neon | SQLAlchemy (async) and Alembic migrations |
+| **Text and photo reading** | Google Gemini, with a local parser and RapidOCR/PaddleOCR fallback | `GEMINI_API_KEY` is optional |
+| **Image storage** | Local folder or Cloudflare R2 | `IMAGE_STORAGE_BACKEND` |
 
 ---
 
@@ -188,21 +212,29 @@ TroMateProject/
 │   ├── analysis-and-design/          # UI design system, technical spikes, use case diagrams
 │   ├── management/                   # SDP, MVP plan, weekly reports
 │   ├── requirements/                 # Living Vision document
-│   └── test/                         # Test plans & cases (planned)
+│   ├── test/                         # Test plan, cases and reports
+│   └── usecase-specification/        # Use-Case Specification v3.0
 ├── pa/                               # Graded course practical assignments
 │   ├── PA0/                          # Project proposal, tool index & group setup
 │   ├── PA1-Group06/                  # PA1 submission package (frozen)
 │   ├── PA2-Group06/                  # PA2 submission package (frozen)
-│   └── PA3-Group06/                  # PA3 submission package (frozen)
-│       ├── component-diagram/        # component-diagram.pdf
-│       ├── db-design/                # database-schema-erd.md
-│       ├── project-execution-and-tracking/
-│       ├── system-context/           # system-context-description.docx
-│       ├── ui-design/                # UI Design.docx
-│       ├── use-case-specification/   # usecase-specification-v2.0.docx
-│       └── weekly-reports/           # weekly-report-05.docx & weekly-report-06.docx
+│   ├── PA3-Group06/                  # PA3 submission package (frozen)
+│   │   ├── component-diagram/        # component-diagram.pdf
+│   │   ├── db-design/                # database-schema-erd.md
+│   │   ├── project-execution-and-tracking/
+│   │   ├── system-context/           # system-context-description.docx
+│   │   ├── ui-design/                # UI Design.docx
+│   │   ├── use-case-specification/   # usecase-specification-v2.0.docx
+│   │   └── weekly-reports/           # weekly-report-05.docx & weekly-report-06.docx
+│   ├── PA4-Group06/                  # PA4 submission package (frozen)
+│   └── PA5-Group06/                  # PA5 submission package
+│       ├── presentation/             # Slides
+│       ├── requirements/             # Release scope matrix
+│       ├── system-tests/             # System test report, coverage and screenshots
+│       ├── test/                     # Manual test cases, test reports and evidence
+│       └── unit-tests/               # Unit test report and coverage
 ├── src/                              # Application source code
-│   ├── backend/                      # FastAPI Mini App backend and bot skeleton
+│   ├── backend/                      # FastAPI backend, Telegram bot, Mini App and tests
 │   └── ocr-spike/                    # OCR evaluation spike (SCRUM-99)
 └── README.md                         # Project overview & guide
 ```
@@ -227,14 +259,20 @@ TroMateProject/
 | **Telegram Bot Library Evaluation** | [`docs/analysis-and-design/telegram-bot-library-evaluation.md`](docs/analysis-and-design/telegram-bot-library-evaluation.md) |
 | **Database Schema & ERD (PA3)** | [`docs/analysis-and-design/database-schema-erd.md`](docs/analysis-and-design/database-schema-erd.md) |
 | **Component Diagram (PA3)** | [`docs/analysis-and-design/component-diagram.pdf`](docs/analysis-and-design/component-diagram.pdf) |
-| **Weekly Reports (Week 1 – 6)** | [`docs/management/weekly-reports/`](docs/management/weekly-reports/) |
+| **Use-Case Specification v3.0** | [`docs/usecase-specification/usecase-specification-v3.0.docx`](docs/usecase-specification/usecase-specification-v3.0.docx) |
+| **PA5 Scope Matrix** | [`docs/requirements/pa5-scope-matrix.md`](docs/requirements/pa5-scope-matrix.md) |
+| **Test Plan** | [`docs/test/TestPlan.docx`](docs/test/TestPlan.docx) |
+| **Test Cases (PA5)** | [`docs/test/TestCases.xlsx`](docs/test/TestCases.xlsx) |
+| **Test Report and Defects (PA5)** | [`docs/test/TestReport.xlsx`](docs/test/TestReport.xlsx) |
+| **Automated Test Report (PA5)** | [`docs/test/AutomatedTestReport.docx`](docs/test/AutomatedTestReport.docx) |
+| **Weekly Reports (Week 1 – 8)** | [`docs/management/weekly-reports/`](docs/management/weekly-reports/) |
 | **Documentation Library Index** | [`docs/README.md`](docs/README.md) |
 
 ---
 
 ## Status
 
-**Current Phase:** `Construction Phase (Sprint 4 / PA4 In Progress)`
+**Current Phase:** `Transition Phase (Sprint 5 / PA5 release candidate v0.3.0)`
 
 - [x] Project Proposal & Tool Setup (PA0)
 - [x] Problem Validation & User Survey
@@ -246,7 +284,7 @@ TroMateProject/
 - [x] **Weekly Reports 03 & 04 (PA2)**
 - [x] **System Context, Component Diagram, DB Schema/ERD, UI Design, & Use Case Spec v2.0 (PA3)**
 - [x] **Weekly Reports 05 & 06 (PA3)**
-- [ ] Construction Phase — Development & Beta Pilot (Sprint 4 / PA4)
+- [x] Construction Phase — UC01 and UC05 working software, v0.2.0 (Sprint 4 / PA4)
 - [ ] Transition Phase — Final Release & Acceptance (Sprint 5 / PA5)
 
 ---

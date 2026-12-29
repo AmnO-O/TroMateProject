@@ -1,10 +1,10 @@
-# TroMate Backend — PA4 Release (v0.2.0)
+# TroMate Backend — PA5 Release Candidate (v0.3.0)
 
 FastAPI backend for the TroMate Telegram bot and Mini App, with PostgreSQL (Neon)
 persistence, `python-telegram-bot` / `aiogram` / `pyTelegramBotAPI` adapters, and
-working software for **UC01** (Log Shared Expense), **UC03b** (Interpret Expense
-Details & Split), **UC05** (Confirm, Reject or Edit Pending Expense), and live
-ledger balances (`SCRUM-122`–`SCRUM-126`, `SCRUM-136`). See [Database](#database).
+working software for the 11 PA5 use cases: **UC01**, **UC03a**, **UC03b** and
+**UC04**–**UC11** ([scope matrix](../../docs/requirements/pa5-scope-matrix.md)).
+The features and known limitations are listed in the [root README](../../README.md#key-features).
 
 ## PA5 · UC03a receipt and invoice photos
 
@@ -90,13 +90,15 @@ that rechecking the dashboard during initialization preserves utility amounts.
 
 ## What is included
 
-- FastAPI app (`v0.2.0`) with `/health`, `/webhook/telegram`, `/miniapp`, and a
-  protected Mini App API (`/api/miniapp/session`, `/balance`, `/expenses`, `/expense`).
+- FastAPI app (`v0.3.0`) with `/health`, `/webhook/telegram`, `/miniapp`, `/operator` and a
+  protected Mini App API (see [API](#api)).
+- Settlement with VietQR (UC08, UC09), a background scheduler for automatic confirmation and
+  reminders (UC06, UC10), receipt, invoice and meter photo reading (UC03a, UC04).
 - Official `initData` validation (HMAC-SHA256, `WebAppData`, `auth_date`
   freshness, duplicate-key rejection, `signature` included in the HMAC).
 - Bot adapters selected by `BOT_LIBRARY` (`aiogram` is the default and required
-  for PA4 UC01/UC05 flows; `ptb` and `telebot` remain for `/start`, `/balance`, `/app`, `/help`):
-  - `/start`, `/balance`, `/app`, `/help` (Vietnamese help text in `common.py`)
+  for the expense flows; `ptb` and `telebot` remain for `/start`, `/balance`, `/app`, `/help`):
+  - `/start`, `/balance`, `/debts`, `/window`, `/app`, `/help` (Vietnamese help text in `common.py`)
   - `/new [text]` (`AiogramEngine` — UC01 v3.0 draft summary `[✓ Chia sẻ]` / `[✎ Chỉnh sửa]` / `[✕ Hủy]` / `[🔕 Tắt tự động xác nhận]`)
   - live `/balance` from the ledger with an inline “🔄 Làm mới” refresh, and UC05 confirmation cards (`[✓ Đồng ý]`, `[✕ Từ chối]`, `[✎ Chỉnh sửa]`, `[Hủy khoản chi]`, `[Thêm lý do]`)
   - private-chat `web_app` button and group direct-link button
@@ -116,6 +118,8 @@ From `src/backend`:
 uv sync --all-extras
 cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 # Fill DATABASE_URL (Neon/PostgreSQL), TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, PUBLIC_BASE_URL
+# Replace OPERATOR_JWT_SECRET; the app does not start with the example value:
+uv run python -c "import secrets; print(secrets.token_hex(32))"
 # Keep BOT_LIBRARY=aiogram for UC01 & UC05; GEMINI_API_KEY may be left blank to test fallback mode
 uv run alembic upgrade head
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -175,6 +179,7 @@ Fill in:
 | `TELEGRAM_WEBHOOK_SECRET` | 16–256 characters from `A-Za-z0-9_-` |
 | `AUTO_SET_WEBHOOK` | `true` to register the webhook on startup |
 | `MINIAPP_INITDATA_MAX_AGE_SECONDS` | Accepted `initData` age; default 3600 |
+| `OPERATOR_JWT_SECRET` | Secret of at least 32 characters for the operator console. The example value is rejected on startup |
 | `DATABASE_URL` | Neon connection string (see [Database](#database)) |
 | `GEMINI_API_KEY` | Google Gemini key for the AI Extraction Adapter; empty = VND parser fallback |
 
@@ -279,7 +284,7 @@ use a cache-busting query string (for example `?v=2`) when iterating.
 {
   "status": "ok",
   "library": "aiogram",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "bot_username": "tromate_dev_bot",
   "webhook_path": "/webhook/telegram"
 }
@@ -303,8 +308,8 @@ Returns the validated user and launch context. Errors include a stable code:
 Requires the raw `initData` in the `X-Telegram-Init-Data` header. Returns the
 live net balance of every room member, summed from `ledger_entries` (only
 CONFIRMED expenses and settlements are posted there), plus the suggested
-transfers from `app/services/debt_engine.py` (greedy minimum cash flow, at most
-`n - 1` transfers). `+` means the room owes the member, `-` means they owe.
+transfers from `app/services/debt_engine.py` (the minimum number of transfers for up to
+15 members with a balance, greedy matching above that). `+` means the room owes the member, `-` means they owe.
 
 The room is taken from `initData.chat` or, for direct links, from
 `start_param`: `room_<chat_id>` (sent by `/balance` and `/app` in a group) or an
@@ -338,6 +343,19 @@ requiring `BOT_LIBRARY=aiogram` (`503` otherwise).
 
 Production should exchange `initData` for a short-lived session token instead
 of re-validating it on every request.
+
+### Other Mini App routes
+
+All use the same `X-Telegram-Init-Data` header, under `/api/miniapp`. With the app running,
+`/docs` lists every route and its parameters.
+
+| Area | Routes |
+|---|---|
+| Drafts and receipts (UC01, UC03a) | `/expenses/create`, `/expenses/receipt-scan`, `/drafts/{id}`, `/drafts/{id}/share` |
+| Bills and meters (UC04) | `/invoice`, `/invoice/tariff`, `/utility-settings`, `/bills/meter-scan`, `/bills/invoice-scan`, `/bills/commit` |
+| Settlement (UC08, UC09) | `/settlement-plan`, `/payments`, `/payments/{id}/…`, `/banks`, `/bank-accounts` |
+| History and images (UC11) | `/ledger`, `/images/{id}` |
+| Room settings (outside the PA5 scope) | `/rooms`, `/categories`, `/window-vote/…`, `/window-change-request`, `/room/…` |
 
 ### `POST /webhook/telegram`
 
@@ -484,7 +502,7 @@ app/
 │   ├── unit_of_work.py     # one AsyncSession per use case, commit once
 │   └── models/             # one *_model.py per table
 ├── core/                   # config, initData validator, logging
-└── web/miniapp.html        # diagnostic Mini App
+└── web/                    # miniapp.html (Mini App) and operator.html (operator console)
 alembic/                    # migrations (alembic/versions/*.py)
 ```
 
@@ -498,7 +516,7 @@ alembic/                    # migrations (alembic/versions/*.py)
 
 - **Trigger (`/new [text]`):** Because Telegram Group Privacy Mode is enabled by default and to avoid unnecessary Gemini calls on casual chatter, `AiogramEngine` triggers UC01 on `/new <natural Vietnamese text>` in group chats.
 - **Extraction (`AIExtractionAdapter`):** Uses Google Gemini (`gemini-3.5-flash-lite`) when `GEMINI_API_KEY` is configured and falls back automatically to `vnd_parser.py` when the key is missing, rate-limited, or unreachable.
-- **Parsing (`ExpenseParser`):** Accepts `RawExtractionResult` directly, normalizes Vietnamese currency slang (`k`, `nghìn`, `lít`, `tr`, `củ rưỡi`, `150.000đ`), validates `share_amount > 0` (BR05), and applies the deterministic remainder rule (§2.5.3: remainder `Total % N` goes to the payer if participating, otherwise the first participant sorted by `display_name` A–Z).
+- **Parsing (`ExpenseParser`):** Accepts `RawExtractionResult` directly, normalizes Vietnamese currency slang (`k`, `nghìn`, `lít`, `tr`, `củ rưỡi`, `150.000đ`), validates `share_amount > 0` (BR05), and applies the deterministic remainder rule (§2.5.3: remainder `Total % N` goes to the payer if participating, otherwise to the first listed participant).
 - **Persistence (`ExpenseService`):** Resolves `Room` + sender membership in RAM (via eager-loaded `room.members`) and writes the `PENDING` expense + `ExpenseSplit` rows in **one `UnitOfWork`**. `Rent` and `Utilities` expenses set `review_deadline = None` for manual unanimous approval (BR02).
 - **Startup DB Warmup:** `main.py` runs `warmup_engine()` (`SELECT 1`) on startup outside `test` env to avoid first-request Neon TLS cold-pool latency.
 
@@ -654,8 +672,8 @@ See the full evaluation report:
 
 | Symptom | Check |
 |---|---|
-| `ValidationError` on startup | `.env` copied and all required values set |
-| `getMe` fails | Token is correct and not revoked |
+| `ValidationError` on startup | `.env` copied and all required values set, including a new `OPERATOR_JWT_SECRET` |
+| `getMe` fails, or `TelegramUnauthorizedError` on startup | Token is correct and not revoked |
 | Webhook 403 from Telegram | `TELEGRAM_WEBHOOK_SECRET` matches the value passed to `setWebhook` |
 | Mini App shows “Telegram context missing” | Open from the inline button/direct link, not a browser tab |
 | Group Mini App link opens the bot chat | Configure BotFather Main Mini App with the current tunnel URL |
