@@ -26,9 +26,10 @@
 | 4 | Merge Aiogram Webhook Regression Tests (SCRUM-157, PR #40), UC10 Reminder Scheduler (SCRUM-151, PR #49), DEF-01 Fix (SCRUM-168, PR #46) & 13 Unit-Testing Agents — 686 Tests, 91.6% Stmt Coverage (SCRUM-155, PR #48) | 26/12 | NGHao, TVNKiet | 100% |
 | 5 | Merge PA5 Manual Test Workbook — 114 Cases Across 11 UCs (SCRUM-159, PR #44), Test Summary & Defect Workbook (SCRUM-160, PR #45) & Automated Coverage Report — 81.5% System Stmt, 87.6% Functional, 85.0% Mini App JS (SCRUM-158, PR #50) | 27/12 | CQHung | 100% |
 | 6 | Triage & Patch Release-Blocking Defects — Mini App Payment Screen & SYS-DEF-01/02/06 (SCRUM-162, PR #51), Review Screen & UC06/UC08 Notifications (SCRUM-174, PR #57), Mini App UI Polish (PR #58), Revert Regressive PR #47 (PR #56) | 27/12 | NGHao, PHNam, CQHung | 100% |
-| 7 | Finalize 18-Slide PA5 Presentation Deck & Speaker Scripts (SCRUM-165, PR #54/#55) and Deploy Production Demo on Render | 27/12 | PHNam | 100% |
-| 8 | Update PA5 Project Execution & Tracking Record (SCRUM-163) & Prepare Demo Rehearsal / Oral Exam Guides (SCRUM-166) | 27/12 | TVNKiet, HCTon | 100% |
-| 9 | Prepare Clean-Clone README Release Verification (SCRUM-154) & Finalize W09–W12 Reports (SCRUM-164) | 27/12 | PHNam | 90% |
+| 7 | Finalize 18-Slide PA5 Presentation Deck & Speaker Scripts (SCRUM-165, PR #54/#55) | 27/12 | PHNam | 100% |
+| 8 | Deploy TroMate Production Backend, Mini App & Telegram Webhook on Render (tromateproject.onrender.com + Neon PostgreSQL) | 27/12 | PHNam | 100% |
+| 9 | Update PA5 Project Execution & Tracking Record (SCRUM-163) & Prepare Demo Rehearsal / Oral Exam Guides (SCRUM-166) | 27/12 | TVNKiet, HCTon | 100% |
+| 10 | Prepare Clean-Clone README Release Verification (SCRUM-154) & Finalize W09–W12 Reports (SCRUM-164) | 27/12 | PHNam | 90% |
 
 ## Issues and impacts
 
