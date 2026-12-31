@@ -1078,6 +1078,32 @@
         background: var(--brand-teal-soft); color: var(--brand-teal);
       }
       #expense-submit { width: 100%; }
+
+      /* Focus cues: a tone says how much attention a message needs, a marked field says where to look. */
+      .focus-note { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid #c8dfd9; border-left-width: 5px;
+        background: var(--brand-teal-soft); color: var(--text-ink); font-size: 14px; line-height: 1.45; font-weight: 500; }
+      .focus-note:empty { display: none; }
+      .focus-note > strong { display: block; font-size: 16px; line-height: 1.35; font-weight: 800; }
+      .focus-note[data-tone="ok"] { background: var(--status-green-soft); border-color: var(--status-green); color: var(--status-green-text); }
+      .focus-note[data-tone="warn"] { background: var(--status-orange-soft); border-color: var(--status-orange); color: var(--status-orange-text); }
+      .focus-note[data-tone="error"] { background: var(--status-red-soft); border-color: var(--status-red); color: var(--status-red); }
+      #invoice-form input.is-filled { background: var(--status-green-soft); border-color: var(--status-green); font-weight: 700; }
+      #invoice-form input.needs-input { background: #fff; border: 2px solid var(--status-orange); }
+      #invoice-form input.is-wrong { background: var(--status-red-soft); border: 2px solid var(--status-red); font-weight: 700; }
+      #invoice-form legend { padding: 0 6px; color: var(--brand-teal); font-size: 15px; font-weight: 800; }
+      :is(#invoice-card, #bank-card) > summary { color: var(--text-ink); font-size: 15px; font-weight: 700; padding: 4px 0; }
+      .todo-card { border: 2px solid var(--status-orange); background: var(--status-orange-soft); }
+      .todo-card h2 { color: var(--status-orange-text); }
+      .todo-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 8px; padding: 11px 12px;
+        border: 0; border-radius: 12px; background: var(--bg-surface); color: var(--text-ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+      .todo-item span:last-child { flex-shrink: 0; color: var(--brand-teal); font-weight: 700; }
+      .transfer-row.mine { background: var(--status-orange-soft); box-shadow: inset 0 0 0 2px var(--status-orange); }
+      .transfer-row.mine .amount-val { color: var(--status-orange-text); font-size: 17px; }
+      .transfer-row .btn-primary { margin-top: 6px; min-height: 38px; padding: 8px 16px; }
+      #payment-status { display: inline-block; padding: 4px 10px; border-radius: 999px; font-weight: 700; }
+      #payment-status:empty { display: none; }
+      #payment-status[data-tone="warn"] { background: var(--status-amber-soft); color: var(--status-amber); }
+      #payment-status[data-tone="ok"] { background: var(--status-green-soft); color: var(--status-green-text); }
       #expense-form button:disabled { opacity: 0.55; cursor: not-allowed; }
     </style>
   </head>
@@ -1148,6 +1174,11 @@
       </section>
 
       <div id="tab-overview" hidden>
+        <section id="todo-card" class="card todo-card" hidden>
+          <h2>Cần bạn xử lý</h2>
+          <div id="todo-list"></div>
+        </section>
+
         <section id="period-card" class="hero-card period" hidden>
           <div class="period-head">
             <span id="period-label" class="overline">Chi tiêu chung</span>
@@ -1206,7 +1237,7 @@
             </label>
             <div id="bill-members"></div>
             <button>Xem lại hóa đơn</button>
-            <p id="bill-result" role="status" style="white-space:pre-line"></p>
+            <p id="bill-result" class="focus-note" role="status" style="white-space:pre-line"></p>
             <button type="button" id="bill-share" hidden>Chia sẻ để duyệt thủ công</button>
           </form>
         </details>
@@ -1272,7 +1303,7 @@
             <label>Tên chủ tài khoản <input id="bank-owner" class="input" maxlength="128" autocomplete="off" required></label>
             <button class="btn-primary full-width">Lưu tài khoản nhận tiền</button>
           </form>
-          <p id="bank-feedback" class="card-caption" role="status"></p>
+          <p id="bank-feedback" class="focus-note" role="status"></p>
         </details>
       </div>
 
@@ -1441,7 +1472,7 @@
         </fieldset>
         <button id="expense-submit" hidden></button>
       </form>
-      <p role="status" id="expense-feedback"></p>
+      <p role="status" id="expense-feedback" class="focus-note"></p>
     </main>
     <main id="draft-screen" lang="vi" hidden>
       <h1>Kiểm tra hóa đơn</h1>
@@ -1627,6 +1658,19 @@
           mineOnly: false,
         },
       };
+
+      // A message whose tone matches how much attention it needs. The first line can stand out as a title.
+      function focusNote(element, text, tone = "info", title = "") {
+        element.dataset.tone = tone;
+        element.replaceChildren();
+        if (title) {
+          const strong = document.createElement("strong");
+          strong.textContent = title;
+          element.append(strong);
+        }
+        element.append(text);
+        if (text || title) element.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+      }
 
       function setStatus(text, tone) {
         statusEl.textContent = text;
@@ -1827,9 +1871,42 @@
         renderTransfers(myMemberId);
       }
 
+      // The few things only this member can move forward, shown first on the home tab.
+      function renderTodo(myMemberId) {
+        const { transfers, pending_payments: payments = [] } = state.plan;
+        const items = [];
+        for (const p of payments)
+          if (p.recipient_member_id === myMemberId && p.status === "PAID")
+            items.push([`Xác nhận đã nhận ${formatAmount(p.amount, false)} từ ${p.payer_name}`, "Xác nhận", () => switchTab("balance")]);
+        for (const t of transfers)
+          if (t.from_member_id === myMemberId)
+            items.push([`Bạn cần trả ${t.to_name} ${formatAmount(t.amount, false)}`, "Trả ngay", () => switchTab("balance")]);
+        const toVote = state.expenses.filter((e) => e.needs_my_vote);
+        if (toVote.length)
+          items.push([`${toVote.length} khoản chi cần bạn duyệt`, "Xem", () => {
+            if (toVote.length === 1) return openDetailModal(toVote[0]);
+            document.querySelector('#status-pills [data-status="PENDING"]').click();
+            switchTab("history");
+          }]);
+        document.getElementById("todo-card").hidden = !items.length;
+        document.getElementById("todo-list").replaceChildren(...items.map(([text, action, run]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "todo-item";
+          for (const part of [text, action + " ›"]) {
+            const span = document.createElement("span");
+            span.textContent = part;
+            button.append(span);
+          }
+          button.onclick = run;
+          return button;
+        }));
+      }
+
       // UC07: payments being processed first, then what is still to be transferred.
       function renderTransfers(myMemberId) {
         const { transfers, pending_payments: payments = [] } = state.plan;
+        renderTodo(myMemberId);
         transfersBlock.hidden = !transfers.length && !payments.length;
         const addRow = (item, note, action) => {
           const row = document.createElement("div");
@@ -1852,7 +1929,7 @@
           if (action) {
             const button = document.createElement("button");
             button.type = "button";
-            button.className = "link-btn";
+            button.className = action.primary ? "btn-primary" : "link-btn";
             button.textContent = action.label;
             button.onclick = action.run;
             right.append(button);
@@ -1865,22 +1942,26 @@
         for (const p of payments) {
           const mine = [p.payer_member_id, p.recipient_member_id].includes(myMemberId);
           const toConfirm = p.recipient_member_id === myMemberId;
-          addRow(
+          const row = addRow(
             { from: p.payer_name, to: p.recipient_name, amount: p.amount },
             PAYMENT_STATUS[p.status],
             mine && {
               label: toConfirm ? "Xác nhận" : "Xem",
+              primary: toConfirm,
               run: () => openPayment(() => api(`/payments/${p.id}`)),
             }
           );
+          row.classList.toggle("mine", toConfirm);
         }
-        for (const t of transfers) {
-          const mine = t.from_member_id === myMemberId;
+        const isMine = (t) => t.from_member_id === myMemberId;
+        for (const t of [...transfers].sort((a, b) => isMine(b) - isMine(a))) {
+          const mine = isMine(t);
           const row = addRow(
             { from: t.from_name, to: t.to_name, amount: t.amount },
             mine ? "Bạn chuyển" : `${t.from_name} chuyển`,
-            mine && { label: "Thanh toán", run: () => payTransfer(t) }
+            mine && { label: "Thanh toán", primary: true, run: () => payTransfer(t) }
           );
+          row.classList.toggle("mine", mine);
           const targetHex = t.to_member_id.replace(/-/g, "").toLowerCase();
           if (state.payTargetHex && targetHex === state.payTargetHex) {
             row.dataset.payTarget = "true";
@@ -2444,6 +2525,12 @@
             node("p", "review-text", billLines(view.invoice_details, money).join("\n"))));
         if (view.status === "DISPUTED" && !view.can_edit)
           cards.push(node("p", "row-meta", "Chỉ người tạo được chỉnh sửa hoặc hủy khoản chi."));
+        if (view.can_vote) {
+          const ask = node("p", "focus-note");
+          ask.style.margin = "0 0 14px";
+          cards.unshift(ask);
+          focusNote(ask, "Kiểm tra phần của bạn, rồi chọn Đồng ý hoặc Từ chối.", "warn", "Khoản này cần bạn duyệt");
+        }
         el("expense-summary").replaceChildren(...cards);
 
         clearInterval(reviewTimer);
@@ -2509,6 +2596,7 @@
           actions.replaceChildren();
           const closedAction = intent !== "review" && ["CONFIRMED","CANCELLED"].includes(view.status);
           if (stale || intent === "review" || !allowed[intent]) {
+            feedback.dataset.tone = "warn";
             feedback.textContent = stale || closedAction ? "Khoản chi đã thay đổi. Đây là phiên bản hiện tại." : "";
             for (const [key, permitted] of Object.entries(allowed)) {
               if (!permitted) continue;
@@ -2527,7 +2615,7 @@
               };
               actions.append(button);
             }
-            if (!stale && !closedAction && !actions.childElementCount) feedback.textContent = "Chỉ xem.";
+            if (!stale && !closedAction && !actions.childElementCount) focusNote(feedback, "Chỉ xem.");
             return;
           }
           showForm(intent);
@@ -2572,6 +2660,7 @@
                   if (values.some(v => v <= 0)) error = "Mỗi phần chia phải lớn hơn 0.";
                   else if (delta) error = (delta > 0 ? "Còn thiếu " : "Dư ") + (ratio ? Math.abs(delta)/100 + "%" : formatAmount(Math.abs(delta)));
                 }
+                feedback.dataset.tone = "error";
                 feedback.textContent = error;
                 submit.disabled = Boolean(error) || !el("expense-description").value.trim() || total <= 0;
               };
@@ -2614,16 +2703,16 @@
                   payload.note = el("expense-note").value;
                 }
                 renderExpenseReview(await call(payload));
-                el("expense-form").hidden = true; feedback.textContent = "Đã lưu. Bot sẽ cập nhật thông báo trong nhóm.";
+                el("expense-form").hidden = true; focusNote(feedback, "Đã lưu. Bot sẽ cập nhật thông báo trong nhóm.", "ok");
               } catch (error) {
                 if (error.status === 409) {
                   el("expense-form").hidden = true;
                   await openExpense(parameter, botUsername);
-                } else {feedback.textContent = error.message; submit.disabled = false;}
+                } else {focusNote(feedback, error.message, "error"); submit.disabled = false;}
               }
             };
           }
-        } catch(error) {feedback.textContent = error.message;}
+        } catch(error) {focusNote(feedback, error.message, "error");}
       }
 
       // Wire dashboard events
@@ -2817,6 +2906,7 @@
         const inReview = payment.status === "UNDER_REVIEW";
         paymentPart("title").textContent = `${payment.payer_name} → ${payment.recipient_name}`;
         paymentPart("status").textContent = PAYMENT_STATUS[payment.status];
+        paymentPart("status").dataset.tone = payment.status === "RECEIVED" ? "ok" : "warn";
 
         paymentPart("qr").hidden = !toPay;
         if (toPay) {
@@ -2976,7 +3066,7 @@
           }
           await loadBankAccounts();
         } catch (error) {
-          bankFeedback.textContent = error.message;
+          focusNote(bankFeedback, error.message, "error");
         }
       });
       document.getElementById("bank-form").addEventListener("submit", async (e) => {
@@ -2996,9 +3086,9 @@
           });
           form.reset();
           await loadBankAccounts();
-          bankFeedback.textContent = "Đã lưu tài khoản nhận tiền.";
+          focusNote(bankFeedback, "Đã lưu tài khoản nhận tiền.", "ok");
         } catch (error) {
-          bankFeedback.textContent = error.message;
+          focusNote(bankFeedback, error.message, "error");
         } finally {
           submit.disabled = false;
         }
@@ -3211,14 +3301,18 @@
           review = null;
           share.hidden = true;
           output.textContent = "";
+          fields.printed_total.classList.remove("is-wrong");
         }
-        form.oninput = reset;
+        form.oninput = event => {
+          event.target.classList.remove("is-filled", "needs-input");
+          reset();
+        };
         for (const [key, label] of Object.entries(utilities)) {
           const unit = key === "water" ? "m³" : "kWh";
           const block = document.createElement("fieldset");
           block.innerHTML = `<legend>${label}</legend>
             <label>Quét ảnh công tơ ${label.toLowerCase()} (tùy chọn)<input type="file" id="${key}-meter-photo" accept="image/jpeg,image/png,image/webp"></label>
-            <p id="${key}-meter-status" class="note" role="status" hidden></p>
+            <p id="${key}-meter-status" class="focus-note" role="status" style="white-space:pre-line" hidden></p>
             <label>Số tiền (đ, tự tính từ chỉ số)<input name="${key}_amount" type="number" min="0"></label>
             <div class="invoice-pair">
               <label>Chỉ số cũ<input name="${key}_previous" type="number" min="0"></label>
@@ -3233,6 +3327,7 @@
           const prevInput = fields[key+"_previous"];
           const currInput = fields[key+"_current"];
           const priceInput = fields[key+"_unit_price"];
+          let scanNotes = null; // Warnings of the last scan, kept under the calculated result.
           const syncAmount = () => {
             if (amtInput.value !== "" && amtInput.dataset.auto !== "1") return;
             const prev = prevInput.value !== "" ? prevInput.valueAsNumber : NaN;
@@ -3241,9 +3336,17 @@
             if (Number.isFinite(prev) && Number.isFinite(curr) && curr >= prev && Number.isFinite(unitPrice) && unitPrice > 0) {
               amtInput.value = String((curr - prev) * unitPrice);
               amtInput.dataset.auto = "1";
+              amtInput.classList.add("is-filled");
+              if (scanNotes) {
+                const result = document.createElement("strong");
+                result.textContent = `${curr - prev} ${unit} × ${formatAmount(unitPrice, false)} = ${formatAmount((curr - prev) * unitPrice, false)}`;
+                meterStatus.dataset.tone = "ok";
+                meterStatus.replaceChildren(result, ["So lại chỉ số với ảnh trước khi xem hóa đơn.", ...scanNotes].join("\n"));
+              }
             } else if (amtInput.dataset.auto === "1") {
               amtInput.value = "";
               amtInput.dataset.auto = "";
+              amtInput.classList.remove("is-filled");
             }
           };
           amtInput.addEventListener("input", () => { amtInput.dataset.auto = ""; });
@@ -3264,8 +3367,10 @@
             body.append("billing_period", fields.period.value);
             body.append("file", meterPhoto.files[0]);
             reset();
+            scanNotes = null;
             block.classList.add("is-scanning");
             meterStatus.hidden = false;
+            meterStatus.dataset.tone = "info";
             meterStatus.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> Đang đọc chỉ số ${label.toLowerCase()}...`;
             form.inert = true;
             try {
@@ -3276,6 +3381,7 @@
               }[scan.status];
               if (!failed) {
                 if (scan.curr_reading != null) currInput.value = scan.curr_reading;
+                currInput.classList.toggle("is-filled", scan.curr_reading != null);
                 if (scan.prev_reading != null && prevInput.value === "") prevInput.value = scan.prev_reading;
                 if (scan.unit_price != null && !priceInput.value) priceInput.value = scan.unit_price;
                 if (amtInput.value === "" || amtInput.dataset.auto === "1") {
@@ -3286,13 +3392,17 @@
                 form.classList.add("scanned");
               }
               const summary = [];
+              let title = "";
+              // Point at what is still missing, so the member knows the next step.
+              prevInput.classList.toggle("needs-input", !failed && prevInput.value === "");
+              priceInput.classList.toggle("needs-input", !failed && priceInput.value === "" && !room[key+"_price"]);
               if (failed) {
                 summary.push(failed);
               } else {
                 const head = [`Đã đọc chỉ số mới: ${scan.curr_reading ?? "—"} ${unit}`];
                 if (scan.consumption != null) head.push(`Tiêu thụ ${scan.consumption} ${unit}`);
                 if (scan.calculated_total != null) head.push(`Tạm tính ${formatAmount(scan.calculated_total, false)}`);
-                summary.push(head.join(" · ") + ".");
+                title = head.join(" · ");
                 if (scan.prev_reading != null && prevInput.value !== "" && prevInput.valueAsNumber !== scan.prev_reading) {
                   summary.push(`⚠️ Chỉ số cũ bạn nhập (${prevInput.value}) khác chỉ số kỳ trước đã lưu (${scan.prev_reading}).`);
                 }
@@ -3300,10 +3410,14 @@
                 if (scan.missing_prev_reading) summary.push("Nhập thêm chỉ số cũ để tính tiền tự động.");
                 if (scan.missing_unit_price) summary.push(`Nhập đơn giá ${label.toLowerCase()} (đ/${unit}) để tính tiền tự động.`);
               }
-              for (const w of scan.warnings || []) summary.push("⚠️ " + w);
-              if (scan.scans_remaining != null) summary.push(`Còn ${scan.scans_remaining} lượt quét trong tháng.`);
-              meterStatus.textContent = summary.join("\n");
+              const notes = (scan.warnings || []).map(w => "⚠️ " + w);
+              if (scan.scans_remaining != null) notes.push(`Còn ${scan.scans_remaining} lượt quét trong tháng.`);
+              summary.push(...notes);
+              scanNotes = failed || scan.invalid_reading ? null : notes;
+              const attention = failed || scan.invalid_reading || block.querySelector(".needs-input");
+              focusNote(meterStatus, summary.join("\n"), failed || scan.invalid_reading ? "error" : attention ? "warn" : "ok", title);
             } catch (error) {
+              meterStatus.dataset.tone = "error";
               meterStatus.textContent = error.message || `Không đọc được ảnh công tơ ${label.toLowerCase()}.`;
             } finally {
               meterPhoto.value = "";
@@ -3320,7 +3434,7 @@
           save.onclick = async () => {
             reset();
             if (!price.value || !price.reportValidity()) {
-              output.textContent = "Nhập đơn giá dương.";
+              focusNote(output, "Nhập đơn giá dương.", "error");
               return;
             }
             form.inert = true;
@@ -3331,8 +3445,8 @@
               price.placeholder = String(savedPrice);
               price.value = "";
               syncAmount();
-              output.textContent = "Đã lưu đơn giá " + label.toLowerCase() + ". Chưa tạo khoản chi.";
-            } catch (error) {output.textContent = error.message;}
+              focusNote(output, "Đã lưu đơn giá " + label.toLowerCase() + ". Chưa tạo khoản chi.", "ok");
+            } catch (error) {focusNote(output, error.message, "error");}
             finally {form.inert = false;}
           };
           block.append(save);
@@ -3421,17 +3535,17 @@
           body.append("billing_period", fields.period.value);
           body.append("file", photo.files[0]);
           reset();
-          output.textContent = "Đang đọc ảnh...";
+          focusNote(output, "Đang đọc ảnh...");
           form.inert = true;
           try {
             const {scan} = await readJson(await api("/bills/invoice-scan", {method:"POST", body}));
             const failed = {UNREADABLE:"Không đọc được ảnh. Hãy chụp rõ tiền phòng, từng khoản phí và tổng tiền, hoặc nhập tay.",
                             NOT_EXPENSE_DOC:"Không tìm thấy hóa đơn trong ảnh. Hãy chọn ảnh khác hoặc nhập tay."}[scan.status];
             if (!failed) { fill(invoiceFromScan(scan)); form.classList.add("scanned"); }
-            output.textContent = [failed || "Đã đọc ảnh. So từng số với ảnh và điền ô còn trống trước khi xem lại.",
+            focusNote(output, [failed || "Đã đọc ảnh. So từng số với ảnh và điền ô còn trống trước khi xem lại.",
               ...scan.warnings.map(w => "⚠️ " + w),
-              ...(scan.scans_remaining == null ? [] : [`Còn ${scan.scans_remaining} lượt quét trong tháng.`])].join("\n");
-          } catch (error) { output.textContent = error.message; }
+              ...(scan.scans_remaining == null ? [] : [`Còn ${scan.scans_remaining} lượt quét trong tháng.`])].join("\n"), failed ? "error" : "warn");
+          } catch (error) { focusNote(output, error.message, "error"); }
           finally { form.inert = false; }
         };
         form.onsubmit = async event => {
@@ -3449,7 +3563,7 @@
           }
           for (const row of form.querySelectorAll("#fees fieldset")) {
             const name = row.elements[0].value.trim();
-            if (!name || name in data.surcharges) {output.textContent = "Nhập tên riêng cho từng phụ phí."; return;}
+            if (!name || name in data.surcharges) {focusNote(output, "Nhập tên riêng cho từng phụ phí.", "error"); return;}
             data.surcharges[name] = row.elements[1].valueAsNumber;
           }
           for (const {id,check,input} of members) if (check.checked) {
@@ -3461,10 +3575,17 @@
             const bill = await post(data);
             if (current !== revision) return;
             review = {data,token:bill.token};
-            output.textContent = [...billLines(bill), "Tổng: " + formatAmount(bill.total),
-              ...bill.splits.map(s => s.name + ": " + formatAmount(s.amount))].join("\n");
             share.hidden = false;
-          } catch (error) { if (current === revision) output.textContent = error.message; }
+            focusNote(output, [...billLines(bill), ...bill.splits.map(s => s.name + ": " + formatAmount(s.amount))].join("\n"),
+              bill.warnings.length ? "warn" : "ok", "Tổng: " + formatAmount(bill.total));
+            share.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+          } catch (error) {
+            if (current !== revision) return;
+            // The landlord's total does not match: name the gap and mark the field to check.
+            const gap = /tổng in trên hóa đơn ([\d.]+đ)/.exec(error.message);
+            fields.printed_total.classList.toggle("is-wrong", Boolean(gap));
+            focusNote(output, error.message, "error", gap ? `Chưa khớp: lệch ${gap[1]}` : "");
+          }
         };
         share.onclick = async () => {
           if (!review) return;
@@ -3486,13 +3607,14 @@
               const st = form.querySelector(`#${key}-meter-status`);
               if (st) { st.hidden = true; st.textContent = ""; }
             }
+            for (const input of form.querySelectorAll("input")) input.classList.remove("is-filled", "needs-input");
             form.querySelector("#fees").replaceChildren();
             form.classList.remove("scanned");
             photo.onchange();
             changeSplit();
-            output.textContent = "Đã chia sẻ. Chờ thành viên duyệt trong nhóm.";
+            focusNote(output, "Đã chia sẻ. Chờ thành viên duyệt trong nhóm.", "ok");
             await load();
-          } catch (error) { reset(); output.textContent = error.message; }
+          } catch (error) { reset(); focusNote(output, error.message, "error"); }
           finally { share.disabled = false; form.inert = false; }
         };
       }

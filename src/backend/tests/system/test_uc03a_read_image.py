@@ -171,7 +171,8 @@ def test_gemini_unavailable(system):
     marker = room["Huy"].send_photo("receipt.jpg")
     draft = room.wait_message("Kiểm tra hóa đơn", after=marker)
     assert "Tổng tiền: 245,000đ" in draft.text
-    assert "OCR nội bộ" in draft.text
+    # Which engine read the photo is our concern, not the member's.
+    assert "OCR" not in draft.text and "Gemini" not in draft.text
 
 
 @scenario("UC03a-S09", "boundary", "S1.3")

@@ -78,8 +78,11 @@ class Invoice(BaseModel):
         if not 0 < total <= MAX:
             raise ValidationError("Tổng hóa đơn phải dương và trong giới hạn VND.")
         if self.printed_total is not None and self.printed_total != total:
+            gap = total - self.printed_total
+            added, off = (f"{amount:,}đ".replace(",", ".") for amount in (total, abs(gap)))
             raise ValidationError(
-                f"Tổng các khoản {total} đ lệch {total - self.printed_total} đ so với hóa đơn."
+                f"Các khoản cộng lại là {added}, {'cao' if gap > 0 else 'thấp'} hơn "
+                f"tổng in trên hóa đơn {off}."
             )
         return dict(result, total=total, warnings=warnings)
 

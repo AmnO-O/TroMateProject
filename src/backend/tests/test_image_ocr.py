@@ -380,7 +380,7 @@ async def test_gemini_failure_triggers_paddle_fallback_with_trap_protection(
         assert result.engine_used == "rapidocr"
         assert result.total_amount == 185000
         assert result.date_text == "14/12/2026"
-        assert result.warnings
+        assert not result.warnings  # The fallback is recorded in engine_used, not shown to members.
 
     assert secret_key not in caplog.text
 

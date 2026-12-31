@@ -415,7 +415,8 @@ async def test_new_command_br02_manual_approval_for_utilities_and_rent(settings:
                 Update.model_validate(_group_command_update(cmd), context={"bot": engine.bot}),
             )
             summary_html, summary_kwargs = answered[-1]
-            assert "Duyệt thủ công (BR02)" in summary_html
+            assert "Duyệt thủ công" in summary_html
+            assert "BR02" not in summary_html
             assert len(summary_kwargs["reply_markup"].inline_keyboard) == 1
             share_cb = summary_kwargs["reply_markup"].inline_keyboard[0][0].callback_data
             await engine.dp.feed_update(
@@ -431,7 +432,7 @@ async def test_new_command_br02_manual_approval_for_utilities_and_rent(settings:
     assert utilities_exp.review_window_minutes is None
     assert rent_exp.review_deadline is None
     assert rent_exp.review_window_minutes is None
-    assert "Chờ xác nhận (Duyệt thủ công — BR02)" in edited[0]
+    assert "Chờ xác nhận (Duyệt thủ công)" in edited[0]
     assert "Không tự động xác nhận" in edited[0]
 
 

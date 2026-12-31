@@ -64,7 +64,8 @@ def test_confirmation_card_rendering_for_uc05_states() -> None:
 
     pending_manual = _make_card(status="PENDING", review_deadline=None)
     html_manual = render_confirmation_card_html(pending_manual)
-    assert "Duyệt thủ công — BR02" in html_manual
+    assert "Duyệt thủ công" in html_manual
+    assert "BR02" not in html_manual
     assert "Không tự động xác nhận" in html_manual
 
     disputed = _make_card(status="DISPUTED", rejection="Minh: Sai số tiền")

@@ -625,7 +625,7 @@ class ImageOCRAdapter:
                 confidence=0.0,
                 raw_text="",
                 warnings=[
-                    f"Không thể đọc ảnh tự động (dịch vụ OCR tạm thời không khả dụng). "
+                    f"Tạm thời không thể đọc ảnh tự động. "
                     f"Vui lòng nhập {manual_target} thủ công hoặc chụp lại ảnh rõ hơn."
                 ],
             )
@@ -639,9 +639,6 @@ class ImageOCRAdapter:
                     meter_reading=paddle_res.meter_reading,
                     confidence=paddle_res.confidence,
                     raw_text=paddle_res.text,
-                    warnings=[
-                        "Đã dùng OCR nội bộ (PaddleOCR) do dịch vụ Gemini tạm thời không khả dụng."
-                    ],
                 )
             status: OCRStatus = "PARTIAL" if paddle_res.text.strip() else "UNREADABLE"
             return ImageOCRResult(
@@ -652,7 +649,7 @@ class ImageOCRAdapter:
                 confidence=paddle_res.confidence,
                 raw_text=paddle_res.text,
                 warnings=[
-                    "OCR nội bộ chưa đọc được chỉ số công tơ. "
+                    "Chưa đọc được chỉ số công tơ. "
                     "Vui lòng nhập chỉ số thủ công hoặc chụp lại ảnh rõ hơn."
                 ],
             )
@@ -666,9 +663,6 @@ class ImageOCRAdapter:
                 date_text=paddle_res.date_text,
                 confidence=paddle_res.confidence,
                 raw_text=paddle_res.text,
-                warnings=[
-                    "Đã dùng OCR nội bộ (PaddleOCR) do dịch vụ Gemini tạm thời không khả dụng."
-                ],
             )
 
         receipt_status: OCRStatus = "PARTIAL" if paddle_res.text.strip() else "UNREADABLE"
@@ -681,7 +675,7 @@ class ImageOCRAdapter:
             confidence=paddle_res.confidence,
             raw_text=paddle_res.text,
             warnings=[
-                "OCR nội bộ chưa xác định được tổng tiền trên hóa đơn. "
+                "Chưa xác định được tổng tiền trên hóa đơn. "
                 "Vui lòng nhập số tiền thủ công hoặc chụp lại ảnh rõ hơn."
             ],
         )

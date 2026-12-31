@@ -391,6 +391,7 @@ def _ledger_payload(result: FilteredLedgerResult) -> dict[str, Any]:
                 if item.receipt_attachment_id
                 else None,
                 "my_share": item.viewer_share,
+                "needs_my_vote": item.viewer_must_vote,
                 "created_at": item.created_at.isoformat(),
                 "confirmed_at": item.confirmed_at.isoformat() if item.confirmed_at else None,
             }
