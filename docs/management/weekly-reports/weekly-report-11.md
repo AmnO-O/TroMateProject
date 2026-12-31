@@ -20,31 +20,30 @@
 
 | STT | Description | Due Date | Responsibility | %Complete |
 |---|---|---|---|---|
-| 1 | Freeze PA5 MVP scope and implementation-to-use-case matrix (SCRUM-146) | 15/12 | HCTon | 100% |
-| 2 | Complete Wave 1-3 Backend Implementation & Migration 20261214core (PR #37) | 14/12 | TVNKiet, NGHao, HCTon | 100% |
-| 3 | Execute Backend QA Suite (304 Unit + 63 DB Tests) & Publish QA Report | 15/12 | CQHung | 100% |
-| 4 | Conduct PR #37 Code, Security & Frontend Integration Reviews | 15/12 | NGHao, PHNam | 100% |
-| 5 | Implement UC04 landlord invoice breakdown and review (SCRUM-149, In Review) | 20/12 | HCTon | 90% |
-| 6 | Implement UC10 reminder copy and VietQR action button (SCRUM-152, In Progress) | 20/12 | PHNam | 80% |
-| 7 | Complete UC11 Mini App room overview and expense-history screens (SCRUM-153, In Progress) | 20/12 | PHNam | 80% |
-| 8 | Reconcile PA4 defects DEF-01 to DEF-04 against Use Case Spec v3.0 (SCRUM-161) | 18/12 | CQHung | 70% |
-| 9 | Prepare final weekly reports W09-W12 for PA5 (SCRUM-164, In Progress) | 20/12 | PHNam | 85% |
+| 1 | Freeze PA5 MVP scope and implementation-to-use-case matrix (SCRUM-146, PR #35) | 15/12 | HCTon | 100% |
+| 2 | Complete Wave 1-3 Backend Implementation & Migration 20261214core (PR #37 — UC04 meter OCR, UC08/UC09 VietQR, UC10 scheduler core) | 14/12 | TVNKiet, NGHao, HCTon | 100% |
+| 3 | Execute PR #37 Backend QA Suite (304 Unit + 63 Neon DB + Live Gemini) & Publish QA Report | 15/12 | CQHung | 100% |
+| 4 | Resolve PR #37 Review Findings (C1–C11, S1–S5, exact R5 debt solver, S12 BR05 order) & Merge PR #37 (SCRUM-148, SCRUM-150) | 18/12 | TVNKiet, NGHao, PHNam | 100% |
+| 5 | Reconcile PA4 Defects DEF-01 to DEF-04 Against Use Case Spec v3.0 (SCRUM-161) | 18/12 | CQHung | 100% |
+| 6 | Implement UC10 Bilingual Reminder Copy & VietQR Buttons (SCRUM-152, ready for PR) | 19/12 | PHNam | 90% |
+| 7 | Complete UC11 Mini App 3-Tab Screens & pay_ Deep-Links (SCRUM-153, ready for PR) | 19/12 | PHNam | 90% |
+| 8 | Continue UC04 Landlord Invoice Breakdown (SCRUM-149, In Review) & UC03a Receipt OCR (SCRUM-147) | 20/12 | HCTon, NGHao | 90% |
+| 9 | Draft PA5 Weekly Reports W09–W12 on Branch docs/SCRUM-164/pa5-weekly-reports (SCRUM-164) | 20/12 | PHNam | 85% |
 
 ## Issues and impacts
 
-- **Integration & Wiring Bugs Found in PR #37 Review:** Although 304 unit tests and 63 DB tests passed, thorough code review uncovered 4 wiring/attribute mismatches (scheduler vote-closer signature, expense.total_amount field name, /window counter attributes, and usage logging) plus 2 security hardening items. Impact: Fixes were queued before merging PR #37 and finishing SCRUM-147, SCRUM-148, SCRUM-150, and SCRUM-151.
-- **Frontend & Defect Reconciliation Remaining for Week 12:** UC04 breakdown (SCRUM-149) is in review while UC10 (SCRUM-152), UC11 (SCRUM-153), and DEF-01..DEF-04 reconciliation (SCRUM-161) are still in progress before full automated testing. Impact: All feature merges are scheduled by 24/12 so automated unit/system testing (SCRUM-155..160) can run cleanly from 25/12 to 27/12.
+- **Integration & Wiring Bugs Found in PR #37 Review:** Although 304 unit tests and 63 Neon DB tests passed on 15/12, thorough code review uncovered critical wiring, security, and algorithm findings (`C1–C11`, `S1–S5`, exact minimum-transfer debt solver for R5, and payer-absent BR05 split ordering for S12). Impact: The team fixed every finding across follow-up review commits and merged both PR #35 (SCRUM-146) and PR #37 cleanly into `main` on 18/12.
+- **Compressing Feature PR Merges Before Automated Testing:** UC04 landlord invoice breakdown (SCRUM-149), UC03a photo OCR (SCRUM-147), UC10 reminder copy (SCRUM-152), and UC11 Mini App screens (SCRUM-153) still needed final review and merge onto the new `main` baseline. Impact: All feature PRs were scheduled to land by 22–23/12 so automated system/unit testing and manual execution (SCRUM-155..160) could run cleanly from 24/12 to 27/12.
 
 ## Next week's goals
 
 | STT | Description | Due Date | Responsibility |
 |---|---|---|---|
-| 1 | Implement UC03a receipt/invoice OCR (SCRUM-147) & UC04 meter OCR (SCRUM-148) | 22/12 | NGHao, TVNKiet |
-| 2 | Merge UC04 landlord invoice breakdown and review (SCRUM-149) | 22/12 | HCTon |
-| 3 | Implement UC10 scheduled reminder job (SCRUM-151) & reminder copy/VietQR button (SCRUM-152) | 23/12 | NGHao, PHNam |
-| 4 | Complete UC08/UC09 dynamic VietQR (SCRUM-150) & UC11 Mini App screens (SCRUM-153) | 24/12 | TVNKiet, PHNam |
-| 5 | Prepare PA5 presentation deck and speaking allocation (SCRUM-165) | 24/12 | PHNam |
-| 6 | Build unit-testing agents (SCRUM-155), webhook regression tests (SCRUM-157) & clean-clone README verification (SCRUM-154) | 26/12 | NGHao, TVNKiet, PHNam |
-| 7 | Automate system/UI scenarios (SCRUM-156) & execute manual test-case workbook (SCRUM-159) | 26/12 | CQHung |
-| 8 | Prepare automated testing report (SCRUM-158), test summary/defect workbook (SCRUM-160) & resolve release blockers (SCRUM-162) | 27/12 | CQHung, NGHao |
-| 9 | Update tracking record (SCRUM-163), rehearse demo/oral answers (SCRUM-166), finalize W12 report (SCRUM-164) & assemble PA5-Group06.zip (SCRUM-167) | 28/12 | TVNKiet, HCTon, PHNam |
+| 1 | Merge UC04 landlord invoice breakdown and review (SCRUM-149, PR #36) | 22/12 | HCTon |
+| 2 | Merge UC03a multimodal receipt OCR (SCRUM-147, PR #39), UC10 reminder copy (SCRUM-152, PR #38) & UC11 Mini App (SCRUM-153, PR #41) | 23/12 | NGHao, PHNam |
+| 3 | Merge UC10 scheduled debt-reminder job (SCRUM-151) & webhook regression tests (SCRUM-157) | 26/12 | NGHao, TVNKiet |
+| 4 | Build 13 unit-testing agents (SCRUM-155) & automate 111 system/UI scenarios (SCRUM-156) | 26/12 | NGHao, CQHung |
+| 5 | Execute PA5 manual test workbook (SCRUM-159) & publish automated/summary test reports (SCRUM-158, SCRUM-160) | 27/12 | CQHung |
+| 6 | Triage and patch PA5 release-blocking defects (SCRUM-162) | 27/12 | NGHao, PHNam, CQHung |
+| 7 | Prepare PA5 presentation deck (SCRUM-165), tracking record (SCRUM-163), demo rehearsal (SCRUM-166) & README verification (SCRUM-154) | 27/12 | PHNam, TVNKiet, HCTon |
+| 8 | Finalize W09–W12 weekly reports (SCRUM-164) & assemble PA5-Group06.zip (SCRUM-167) | 28/12 | PHNam, TVNKiet |

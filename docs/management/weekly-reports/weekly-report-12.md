@@ -20,25 +20,25 @@
 
 | STT | Description | Due Date | Responsibility | %Complete |
 |---|---|---|---|---|
-| 1 | Implement UC03a receipt/invoice OCR (SCRUM-147) & UC04 meter OCR (SCRUM-148) | 22/12 | NGHao, TVNKiet | 100% |
-| 2 | Complete UC04 landlord invoice breakdown and review (SCRUM-149) | 22/12 | HCTon | 100% |
-| 3 | Implement UC10 scheduled reminder job (SCRUM-151) & reminder copy/VietQR button (SCRUM-152) | 23/12 | NGHao, PHNam | 100% |
-| 4 | Complete UC08/UC09 debt settlement with dynamic VietQR (SCRUM-150) & UC11 Mini App screens (SCRUM-153) | 24/12 | TVNKiet, PHNam | 100% |
-| 5 | Prepare PA5 presentation deck and speaking allocation (SCRUM-165) | 24/12 | PHNam | 100% |
-| 6 | Build PA5 unit-testing agents (SCRUM-155), webhook regression tests (SCRUM-157) & clean-clone README check (SCRUM-154) | 26/12 | NGHao, TVNKiet, PHNam | 100% |
-| 7 | Automate system/UI scenarios (SCRUM-156) & execute manual test-case workbook (SCRUM-159) | 26/12 | CQHung | 100% |
-| 8 | Prepare automated testing report (SCRUM-158), test summary/defect workbook (SCRUM-160) & triage release blockers (SCRUM-162) | 27/12 | CQHung, NGHao | 100% |
-| 9 | Update tracking record (SCRUM-163), rehearse demo/oral answers (SCRUM-166) & finalize W09-W12 reports (SCRUM-164) | 27/12 | TVNKiet, HCTon, PHNam | 100% |
+| 1 | Merge UC04 Landlord Invoice Breakdown & Resolve 8 Review Findings (SCRUM-149, PR #36) | 22/12 | HCTon | 100% |
+| 2 | Merge UC03a Multimodal Receipt OCR (SCRUM-147, PR #39), UC10 Bilingual Reminder Copy (SCRUM-152, PR #38) & UC11 Mini App Screens (SCRUM-153, PR #41) | 23/12 | NGHao, PHNam | 100% |
+| 3 | Merge Automated System/UI E2E Test Suite — 111 Scenarios, 105 Passed, 6 Known Defects (SCRUM-156, PR #42) | 25/12 | CQHung | 100% |
+| 4 | Merge Aiogram Webhook Regression Tests (SCRUM-157, PR #40), UC10 Reminder Scheduler (SCRUM-151, PR #49), DEF-01 Fix (SCRUM-168, PR #46) & 13 Unit-Testing Agents — 686 Tests, 91.6% Stmt Coverage (SCRUM-155, PR #48) | 26/12 | NGHao, TVNKiet | 100% |
+| 5 | Merge PA5 Manual Test Workbook — 114 Cases Across 11 UCs (SCRUM-159, PR #44), Test Summary & Defect Workbook (SCRUM-160, PR #45) & Automated Coverage Report — 81.5% System Stmt, 87.6% Functional, 85.0% Mini App JS (SCRUM-158, PR #50) | 27/12 | CQHung | 100% |
+| 6 | Triage & Patch Release-Blocking Defects — Mini App Payment Screen & SYS-DEF-01/02/06 (SCRUM-162, PR #51), Review Screen & UC06/UC08 Notifications (SCRUM-174, PR #57), Mini App UI Polish (PR #58), Revert Regressive PR #47 (PR #56) | 27/12 | NGHao, PHNam, CQHung | 100% |
+| 7 | Finalize 18-Slide PA5 Presentation Deck & Speaker Scripts (SCRUM-165, PR #54/#55) and Deploy Production Demo on Render | 27/12 | PHNam | 100% |
+| 8 | Update PA5 Project Execution & Tracking Record (SCRUM-163) & Prepare Demo Rehearsal / Oral Exam Guides (SCRUM-166) | 27/12 | TVNKiet, HCTon | 100% |
+| 9 | Prepare Clean-Clone README Release Verification (SCRUM-154) & Finalize W09–W12 Reports (SCRUM-164) | 27/12 | PHNam | 90% |
 
 ## Issues and impacts
 
-- **Achieving >=80% Coverage Across Both Unit and System Test Runs:** PA5 requires separate statement, method, and branch coverage reports for both automated unit tests (SCRUM-155) and automated system/UI tests (SCRUM-156, SCRUM-158). Impact: We configured coverage.py with branch mode on both pytest unit agents and the instrumented FastAPI server during E2E runs, verifying >=80% statement and functional coverage.
-- **Preparing for Individual Oral Assessment on 29/12:** Since each member is graded individually on architecture, requirements, code, and test results across the whole project, relying on siloed knowledge posed a risk. Impact: The team completed SCRUM-165 and SCRUM-166 cross-walkthrough rehearsals covering the full codebase, Test Report, and live demo flow ahead of the 29/12 presentation.
+- **Release-Blocking Defects & Regression Rollback During End-to-End Verification (SCRUM-162, SCRUM-174, PR #56):** Running 111 automated system scenarios and 114 manual workbook cases surfaced 6 `@known_defect` stops (`SYS-DEF-01..06`) plus a draft-edit menu regression introduced by PR #47. Impact: QA reverted PR #47 cleanly (PR #56), while backend and frontend patched all five in-scope defects (`SYS-DEF-01/02/06` in PR #51; `SYS-DEF-03/04` in PR #57) and polished the Mini App payment and form controls (PR #58), while preserving baseline report metrics transparently.
+- **Meeting Separate >=80% Coverage Targets & Preparing for Individual Oral Grading on 29/12:** PA5 required independent statement, method, and branch coverage evidence for both unit and running-server system runs alongside individual oral readiness for all five members. Impact: We achieved 91.6% unit statement coverage (686 tests across 13 agents), 81.5% system statement coverage, 87.6% functional coverage, and 85.0% Mini App JS coverage with zero excluded modules (PR #48, PR #50), leaving final README/release tagging (SCRUM-154) and zip packaging (SCRUM-167) for the 28–31/12 submission window.
 
 ## Next week's goals
 
 | STT | Description | Due Date | Responsibility |
 |---|---|---|---|
-| 1 | Assemble and validate PA5-Group06.zip for Moodle & finalize W09-W12 reports (SCRUM-167, SCRUM-164) | 28/12 | TVNKiet, PHNam |
-| 2 | Deliver PA5 Project Presentation & Individual Oral Exam (13:00) | 29/12 | All |
-| 3 | Verify Final Submission Archive & Submit PA5-Group06.zip on Moodle | 31/12 | TVNKiet, All |
+| 1 | Merge Operator/Room Settings UI (PR #60), Demo Rehearsal & Oral Guides (SCRUM-166, PR #61), Clean-Clone README (SCRUM-154, PR #62) & Tag Release v1.0.0 | 28–29/12 | PHNam, HCTon, TVNKiet |
+| 2 | Deliver PA5 15-Minute Project Presentation & Individual Oral Exam (13:00) | 29/12 | All |
+| 3 | Merge Final W09–W12 Weekly Reports (SCRUM-164) & Tracking Record (SCRUM-163), Assemble & Submit PA5-Group06.zip on Moodle (SCRUM-167) | 31/12 | PHNam, TVNKiet, All |
