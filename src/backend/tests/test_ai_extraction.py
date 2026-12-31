@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -134,6 +135,7 @@ async def test_fallback_english_paid_and_non_payer_phrases() -> None:
     assert installment.description == "Tiền trả góp"
 
 
+@pytest.mark.live_network
 @pytest.mark.skipif(
     os.environ.get("RUN_LIVE_GEMINI") != "1",
     reason="Set RUN_LIVE_GEMINI=1 to run live Gemini API benchmark",
@@ -264,3 +266,53 @@ async def test_non_expense_or_missing_amount_returns_none() -> None:
     # UC03b-TC05: text without an amount returns None in fallback mode
     fallback = AIExtractionAdapter(api_key="")
     assert await fallback.extract("Mua đồ ăn sáng cho cả phòng") is None
+
+
+def _gemini(answer: dict) -> AIExtractionAdapter:
+    """An adapter whose HTTP client returns ``answer`` as the model's JSON text."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-goog-api-key"] == "test-key"
+        part = {"text": json.dumps(answer)}
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [part]}}]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    return AIExtractionAdapter(api_key="test-key", client=client)
+
+
+async def test_gemini_answer_is_normalized() -> None:
+    result = await _gemini(
+        {
+            "raw_amount": " 120k ",
+            "description": "Trà sữa",
+            "split_type": "custom_amount",
+            "custom_splits": {"Minh": 70},
+            "participant_hints": ["Minh", "", 5],
+        }
+    ).extract("Trà sữa 120k")
+    assert result is not None and result.source == "gemini"
+    assert (result.raw_amount, result.split_type) == ("120k", "CUSTOM_AMOUNT")
+    assert result.custom_splits == {"Minh": "70"}
+    assert result.participant_hints == ["Minh", "5"]
+    assert (result.payer_hint, result.category_hint) == ("sender", "Other")
+
+
+async def test_gemini_answer_with_wrong_types_uses_defaults() -> None:
+    result = await _gemini(
+        {
+            "raw_amount": 50_000,
+            "split_type": "PERCENT",
+            "custom_splits": ["Minh"],
+            "participant_hints": "Minh",
+        }
+    ).extract("50k")
+    assert result is not None
+    assert (result.raw_amount, result.split_type) == ("50000", "EQUAL")
+    assert (result.custom_splits, result.participant_hints) == ({}, [])
+    assert result.description == "Chi tiêu chung"
+
+
+async def test_gemini_reports_no_expense_or_no_amount() -> None:
+    assert await _gemini({"is_expense": False}).extract("Đi chợ 50k") is None
+    result = await _gemini({"is_expense": True}).extract("Đi chợ 50k")
+    assert result is not None and result.source == "fallback"

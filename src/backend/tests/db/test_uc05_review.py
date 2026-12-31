@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import DurationSettings
-from app.db.enums import ApprovalDecision, RejectionReason, ReviewDefaultAction, SplitType
+from app.db.enums import ApprovalDecision, RejectionReason, SplitType
 from app.db.models.expense_model import ExpenseDelivery
 from app.repositories.room_repository import RoomRepository
 from app.services.errors import ConflictError, PermissionDeniedError, ValidationError
@@ -203,22 +203,28 @@ async def test_retry_after_confirmation_does_not_post_ledger_twice(uow_factory, 
     expense = await make_expense(uow_factory, room, deadline=datetime.now(UTC) - timedelta(days=1))
     service = ExpenseService(uow_factory=uow_factory)
     await service.resolve_room(CHAT_ID)
-    send = AsyncMock(side_effect=[TimeoutError(), None])
+    # The card update times out; the auto-confirmation notice behind it is still sent.
+    send = AsyncMock(side_effect=[TimeoutError(), None, None])
+    assert await service.deliver_next(send)
     assert await service.deliver_next(send)
     assert not await service.deliver_next(send)
     async with session_factory.begin() as session:
         job = (await session.scalars(select(ExpenseDelivery))).one()
-        assert job.attempts == 1
+        assert (job.kind, job.attempts) == ("card", 1)
         job.available_at = datetime.now(UTC) - timedelta(seconds=1)
     restarted = ExpenseService(uow_factory=uow_factory)
     assert await restarted.deliver_next(send)
     assert not await restarted.deliver_next(send)
-    assert send.await_count == 2
+    kinds = [call.args[0].kind for call in send.await_args_list]
+    assert kinds == ["card", "auto_confirmed", "card"]
     async with uow_factory() as uow:
         assert len(await uow.ledger.list_by_expense(expense.id)) == 3
 
 
-async def test_dispute_reminders_repeat_until_cancel(uow_factory, session_factory):
+@pytest.mark.parametrize("stop_action", ["cancel", "edit"])
+async def test_dispute_reminders_repeat_until_creator_acts(
+    uow_factory, session_factory, stop_action
+):
     room = await make_room(uow_factory)
     expense = await make_expense(uow_factory, room)
     # SCRUM-138: the reminder interval comes from settings (test env: 10 minutes).
@@ -254,11 +260,90 @@ async def test_dispute_reminders_repeat_until_cancel(uow_factory, session_factor
     await make_reminder_due()
     assert await service.deliver_next(deliver)
     assert sent.count(("reminder", 1)) == 2
-    await service.review(**args, telegram_user_id=1, version=disputed.version, action="cancel")
+    assert (
+        await service.review(**args, telegram_user_id=1, version=disputed.version, action="refresh")
+    ).status == "DISPUTED"
+    kwargs = {}
+    if stop_action == "edit":
+        kwargs["edit"] = ExpenseEdit(
+            "Updated groceries",
+            expense.total_amount,
+            expense.category_id,
+            room.rep.member_id,
+            {s.member_id: s.share_amount for s in expense.splits},
+            SplitType.EQUAL,
+        )
+    stopped = await service.review(
+        **args, telegram_user_id=1, version=disputed.version, action=stop_action, **kwargs
+    )
+    assert stopped.status == ("CANCELLED" if stop_action == "cancel" else "PENDING")
     await make_reminder_due()
     while await service.deliver_next(deliver):
         pass
     assert sent.count(("reminder", 1)) == 2
+
+
+@pytest.mark.parametrize("status", ["PENDING", "DISPUTED", "CONFIRMED", "CANCELLED"])
+async def test_review_role_permissions_and_forged_actions(uow_factory, status):
+    await make_room(uow_factory)
+    await RoomService(uow_factory).register_member(
+        telegram_chat_id=CHAT_ID, chat_title="P302", telegram_user_id=4, display_name="An"
+    )
+    service = ExpenseService(uow_factory=uow_factory)
+    draft = await service.prepare_expense_draft(
+        telegram_chat_id=CHAT_ID,
+        chat_title="P302",
+        telegram_user_id=1,
+        sender_display_name="Hao",
+        sender_username=None,
+        text="Lunch 300k chia Lan, Minh",
+    )
+    created = await service.share_expense_draft(draft)
+    args = dict(expense_id=created.expense_id, telegram_chat_id=CHAT_ID)
+    current = await service.review(**args, telegram_user_id=1, version=1, action="refresh")
+    if status == "DISPUTED":
+        current = await service.review(
+            **args,
+            telegram_user_id=2,
+            version=current.version,
+            action="reject",
+            reason=RejectionReason.WRONG_AMOUNT,
+        )
+    elif status == "CANCELLED":
+        current = await service.review(
+            **args, telegram_user_id=1, version=current.version, action="cancel"
+        )
+    elif status == "CONFIRMED":
+        for user in (2, 3):
+            current = await service.review(
+                **args, telegram_user_id=user, version=current.version, action="agree"
+            )
+    args["version"] = current.version
+    active = status in {"PENDING", "DISPUTED"}
+    for user in (1, 2, 4):
+        view = await service.review(**args, telegram_user_id=user, action="refresh")
+        assert view.status == status
+        assert (view.can_edit, view.can_cancel, view.can_vote, view.can_add_reason) == (
+            active and user == 1,
+            active and user == 1,
+            status == "PENDING" and user == 2,
+            status == "DISPUTED" and user == 2,
+        )
+    for action in ("agree", "reject", "edit", "cancel", "addreason"):
+        with pytest.raises(PermissionDeniedError):
+            await service.review(**args, telegram_user_id=4, action=action)
+    if active:
+        for action in ("agree", "reject"):
+            with pytest.raises(PermissionDeniedError, match="đã được ghi nhận đồng ý"):
+                await service.review(**args, telegram_user_id=1, action=action)
+        for action in ("edit", "cancel"):
+            with pytest.raises(PermissionDeniedError):
+                await service.review(**args, telegram_user_id=2, action=action)
+    else:
+        with pytest.raises(ConflictError):
+            await service.review(**args, telegram_user_id=2, action="agree")
+    latest = await service.review(**args, telegram_user_id=1, action="refresh")
+    assert latest.version == current.version and latest.status == status
 
 
 async def test_edit_notifies_added_and_removed_members_and_blocks_old_vote(
@@ -409,20 +494,22 @@ async def test_failed_post_rolls_back_confirmation(uow_factory, monkeypatch):
         assert len(saved.approvals) == 2 and not await uow.ledger.list_by_expense(expense.id)
 
 
-async def test_overdue_decline_and_manual_expense(uow_factory):
+async def test_overdue_confirm_and_manual_expense(uow_factory):
     room = await make_room(uow_factory)
-    async with uow_factory() as uow:
-        db_room = await uow.rooms.get_room(room.room_id)
-        db_room.review_default_action = ReviewDefaultAction.DECLINE
-        await uow.commit()
     late = await make_expense(uow_factory, room, deadline=datetime.now(UTC) - timedelta(minutes=1))
     manual = await make_expense(uow_factory, room)
     service = ExpenseService(uow_factory=uow_factory)
     assert await service.resolve_room(CHAT_ID) == [(late.id, 1)]
     async with uow_factory() as uow:
-        assert (await uow.expenses.get(late.id)).status == "CANCELLED"
+        saved_late = await uow.expenses.get(late.id)
+        assert saved_late.status == "CONFIRMED"
+        assert saved_late.auto_resolved is True
         assert (await uow.expenses.get(manual.id)).status == "PENDING"
-        assert not await uow.ledger.net_balances(room.room_id)
+        assert await uow.ledger.net_balances(room.room_id) == {
+            room.rep.member_id: 200_000,
+            room.lan.member_id: -100_000,
+            room.minh.member_id: -100_000,
+        }
 
 
 @pytest.mark.parametrize("manual_category", ["Rent", "Utilities"])

@@ -669,6 +669,8 @@ async def test_aiogram_engine_uses_gemini_model_shared_client_and_command_scopes
         "app",
         "balance",
         "new",
+        "debts",
+        "window",
     ]
 
     await engine.shutdown()

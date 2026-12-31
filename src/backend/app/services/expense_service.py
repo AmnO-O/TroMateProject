@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hmac
+import json
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -17,15 +19,23 @@ from app.db.enums import (
     ApprovalDecision,
     ExpenseStatus,
     LedgerEntryType,
+    MemberRole,
+    MemberStatus,
     RejectionReason,
     SourceType,
     SplitType,
+    UtilityType,
 )
 from app.db.models import Expense, ExpenseApproval, ExpenseSplit, LedgerEntry, Room
 from app.db.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from app.repositories.utility_repository import UtilityRepository
+from app.services.allocation import CreatedSplitLine
 from app.services.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.services.expense_parser import ExpenseParser, MemberContext
+from app.services.invoice import Invoice
 from app.services.room_service import RoomService
+from app.services.scheduler_service import SchedulerService
+from app.services.split_math import compute_custom_ratio_shares, compute_equal_shares
 
 REASON_LABELS = {
     "WRONG_AMOUNT": "Sai số tiền",
@@ -61,13 +71,6 @@ def resolve_auto_confirm_window(
 
 
 @dataclass(frozen=True, slots=True)
-class CreatedSplitLine:
-    member_id: uuid.UUID
-    display_name: str
-    share_amount: int
-
-
-@dataclass(frozen=True, slots=True)
 class ExpenseDraft:
     """In-memory UC01 v3.0 draft summary prepared before the creator clicks Share."""
 
@@ -93,6 +96,7 @@ class ExpenseDraft:
     auto_confirm_enabled: bool
     manual_reason: ManualReason | None
     extraction_source: str
+    invoice_details: dict | None = None
 
     def with_auto_confirm_disabled(self) -> ExpenseDraft:
         """Return a copy with auto-confirm disabled while preserving non-creator reasons."""
@@ -128,6 +132,7 @@ class ReviewedSplit:
     display_name: str
     share_amount: int
     decision: ApprovalDecision | None
+    telegram_user_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +165,7 @@ class ExpenseReview:
     balances: tuple[tuple[str, int], ...]
     rejection: str | None
     payer_decision: ApprovalDecision | None
+    invoice_details: dict | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +195,119 @@ class ExpenseService:
         self._parser = parser or ExpenseParser()
         self._uow_factory = uow_factory
         self._room_service = room_service or RoomService(uow_factory=uow_factory)
+
+    @staticmethod
+    async def _invoice_room(uow, chat_id, user_id, *, lock):
+        room = await uow.rooms.get_room_by_chat_id(chat_id, for_update=lock)
+        rep = (
+            next((m for m in room.members if m.user.telegram_user_id == user_id), None)
+            if room
+            else None
+        )
+        if not rep or rep.role != MemberRole.ROOM_REP or rep.status != MemberStatus.ACTIVE:
+            raise PermissionDeniedError("Chỉ trưởng phòng được ghi hóa đơn.")
+        return room, rep
+
+    async def save_invoice_tariff(self, chat_id, user_id, utility, price):
+        async with self._uow_factory() as uow:
+            room, _ = await self._invoice_room(uow, chat_id, user_id, lock=True)
+            if utility not in {"water", "electricity"} or price <= 0:
+                raise ValidationError("Đơn giá không hợp lệ.")
+            await UtilityRepository(uow._session).upsert_setting(
+                room.id, UtilityType(utility.upper()), unit_price=price
+            )
+            await uow.commit()
+
+    async def review_invoice(
+        self, chat_id: int, user_id: int, invoice: Invoice | None, token: str | None, secret: str
+    ):
+        async with self._uow_factory() as uow:
+            room, rep = await self._invoice_room(uow, chat_id, user_id, lock=token is not None)
+            names = {
+                m.id: m.user.display_name for m in room.members if m.status == MemberStatus.ACTIVE
+            }
+            repo = UtilityRepository(uow._session)
+            prices = {
+                row.utility_type.value.lower(): row.unit_price
+                for row in await repo.list_settings(room.id)
+            }
+            if invoice is None:
+                return dict(
+                    members=names,
+                    electricity_price=prices.get("electricity"),
+                    water_price=prices.get("water"),
+                )
+            existing = await uow.expenses.invoice_for_period(room.id, invoice.period)
+            for kind in (UtilityType.ELECTRICITY, UtilityType.WATER):
+                if not existing and getattr(invoice, kind.value.lower()) is not None:
+                    existing = await repo.find_duplicate_utility_bill(room.id, kind, invoice.period)
+            if existing:
+                raise ConflictError(
+                    f"Đã có {existing.description} ({existing.total_amount} đ, "
+                    f"{existing.status}, {existing.id})."
+                )
+            category = await uow.rooms.get_category_by_name(room.id, "Rent")
+            if not category or category.is_archived:
+                raise ValidationError("Danh mục Rent chưa sẵn sàng.")
+            details = invoice.breakdown(prices)
+            splits = invoice.split(details["total"], rep.id, names)
+            preview = dict(
+                details,
+                category="Rent",
+                split_type=invoice.split_type,
+                payer=str(rep.id),
+                room=str(room.id),
+                splits=[
+                    dict(
+                        id=str(s.member_id),
+                        name=s.display_name,
+                        amount=s.share_amount,
+                        ratio=str(s.share_ratio) if s.share_ratio else None,
+                    )
+                    for s in splits
+                ],
+            )
+            signature = hmac.digest(
+                secret.encode(), json.dumps(preview, sort_keys=True).encode(), "sha256"
+            ).hex()
+            if token is None:
+                return dict(preview, token=signature)
+            if not hmac.compare_digest(signature, token):
+                raise ConflictError("Dữ liệu đã thay đổi. Hãy xem lại trước khi chia sẻ.")
+            for key in ("electricity", "water"):
+                line = getattr(invoice, key)
+                if line and line.unit_price:
+                    await repo.upsert_setting(
+                        room.id, UtilityType(key.upper()), unit_price=line.unit_price
+                    )
+            draft = ExpenseDraft(
+                draft_id=uuid.uuid4(),
+                room_id=room.id,
+                telegram_chat_id=chat_id,
+                chat_title=room.name,
+                creator_telegram_user_id=user_id,
+                creator_member_id=rep.id,
+                creator_display_name=names[rep.id],
+                creator_username=rep.user.username,
+                description=f"Hóa đơn tiền phòng {invoice.period}",
+                total_amount=details["total"],
+                payer_member_id=rep.id,
+                payer_name=names[rep.id],
+                category_id=category.id,
+                category_name=category.name,
+                split_type=invoice.split_type,
+                splits=splits,
+                source_type=SourceType.PHOTO,
+                room_window_minutes=room.review_timeout_minutes,
+                auto_confirm_eligible=False,
+                auto_confirm_enabled=False,
+                manual_reason="NON_TEXT",
+                extraction_source="landlord_invoice",
+                invoice_details=details,
+            )
+            created = await self._persist_draft_in_uow(uow, room, draft)
+            await uow.commit()
+            return dict(expense_id=created.expense_id, status=created.status)
 
     async def prepare_expense_draft(
         self,
@@ -240,6 +359,22 @@ class ExpenseService:
             room = await uow.rooms.get_room(draft.room_id)
             if room is None:
                 raise NotFoundError("Room not found")
+            members_by_id = {m.id: m for m in getattr(room, "members", ())}
+            if members_by_id:
+                departed = {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
+                creator = members_by_id.get(draft.creator_member_id)
+                if creator is None or getattr(creator, "status", None) in departed:
+                    raise PermissionDeniedError(
+                        "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia "
+                        "phòng» để tham gia lại trước khi chia sẻ khoản chi."
+                    )
+                for line in draft.splits:
+                    participant = members_by_id.get(line.member_id)
+                    if participant is None or getattr(participant, "status", None) in departed:
+                        raise ValidationError(
+                            f"Thành viên {line.display_name} đã rời phòng. Hãy tạo lại "
+                            "khoản chi với danh sách thành viên hiện tại."
+                        )
             created = await self._persist_draft_in_uow(
                 uow, room, draft, now=now, card_message_id=card_message_id
             )
@@ -308,8 +443,17 @@ class ExpenseService:
             display_name=sender_display_name,
             username=sender_username,
         )
+        if getattr(sender_member, "status", None) in {
+            MemberStatus.LEFT,
+            MemberStatus.LEFT_PENDING_SETTLEMENT,
+        }:
+            raise PermissionDeniedError(
+                "Bạn đã rời phòng. Hãy gõ /start trong nhóm và bấm «Điểm danh tham gia "
+                "phòng» để tham gia lại trước khi ghi khoản chi."
+            )
 
         # Reuse eager-loaded room.members directly in RAM (no extra list_members query)
+        # BR12: exclude departed members (LEFT, LEFT_PENDING_SETTLEMENT) from default splits.
         member_contexts = [
             MemberContext(
                 member_id=m.id,
@@ -317,8 +461,10 @@ class ExpenseService:
                 username=m.user.username,
             )
             for m in room.members
+            if getattr(m, "status", None)
+            not in {MemberStatus.LEFT, MemberStatus.LEFT_PENDING_SETTLEMENT}
         ]
-        names_by_member_id = {m.member_id: m.display_name for m in member_contexts}
+        names_by_member_id = {m.id: m.user.display_name for m in room.members}
 
         parsed = self._parser.parse(
             raw,
@@ -398,6 +544,9 @@ class ExpenseService:
         creator_only = {split.member_id for split in draft.splits} == {draft.creator_member_id}
         expense = Expense(
             card_message_id=card_message_id,
+            invoice_details=draft.invoice_details,
+            utility_type=UtilityType.RENT if draft.invoice_details else None,
+            billing_period=draft.invoice_details["period"] if draft.invoice_details else None,
             room_id=room.id,
             category_id=draft.category_id,
             created_by_member_id=draft.creator_member_id,
@@ -414,6 +563,7 @@ class ExpenseService:
                 ExpenseSplit(
                     member_id=split.member_id,
                     share_amount=split.share_amount,
+                    share_ratio=split.share_ratio,
                 )
                 for split in draft.splits
             ],
@@ -427,7 +577,7 @@ class ExpenseService:
             ],
         )
         await uow.expenses.add(expense)
-        if card_message_id is not None:
+        if card_message_id is not None or draft.invoice_details:
             uow.expenses.enqueue(expense)
 
         return CreatedExpense(
@@ -525,7 +675,14 @@ class ExpenseService:
         elif action == "cancel":
             if not creator:
                 raise PermissionDeniedError("Chỉ người tạo được thực hiện thao tác này.")
-        elif creator or actor not in involved:
+        elif creator:
+            if action in {"agree", "reject"}:
+                raise PermissionDeniedError(
+                    "Bạn đã được ghi nhận đồng ý khi chia sẻ khoản chi. "
+                    "Chỉ người tham gia khác được đồng ý hoặc từ chối."
+                )
+            raise PermissionDeniedError("Chỉ người tham gia khác được thêm lý do từ chối.")
+        elif actor not in involved:
             raise PermissionDeniedError("Chỉ người liên quan được thực hiện thao tác này.")
         now = datetime.now(UTC)
         if (
@@ -533,7 +690,7 @@ class ExpenseService:
             and expense.review_deadline
             and expense.review_deadline <= now
         ):
-            await self._resolve_due(uow, expense, room.review_default_action)
+            await self._resolve_due(uow, expense)
             if action != "refresh":
                 await uow.commit()
                 raise ConflictError("Khoản chi đã hết hạn.")
@@ -565,27 +722,35 @@ class ExpenseService:
                 or not edit.shares.keys() <= members.keys()
             ):
                 raise ValidationError("Người trả và người tham gia phải thuộc phòng.")
+            if expense.invoice_details and not edit.shares.keys() <= {
+                m.id for m in room.members if m.status == MemberStatus.ACTIVE
+            }:
+                raise ValidationError("Chỉ chia hóa đơn cho thành viên đang hoạt động.")
+            if expense.invoice_details and set(edit.shares) == {edit.payer_id}:
+                raise ValidationError("Chọn thêm thành viên để duyệt hóa đơn.")
+            if expense.invoice_details and (
+                edit.category_id != expense.category_id or edit.total_amount != expense.total_amount
+            ):
+                raise ValidationError("Hãy hủy và tạo lại hóa đơn để đổi tổng tiền hoặc danh mục.")
             category = await uow.rooms.get_category(edit.category_id)
-            if not category or category.room_id != room.id or category.is_archived:
+            if (
+                not category
+                or category.room_id != room.id
+                or (category.is_archived and category.id != expense.category_id)
+            ):
                 raise ValidationError("Danh mục không hợp lệ.")
             shares = dict(edit.shares)
-            first = (
-                edit.payer_id
-                if edit.payer_id in shares
-                else min(shares, key=lambda k: (members[k].display_name.casefold(), k))
-            )
             ratios = {}
             if edit.split_type == SplitType.EQUAL:
-                share, remainder = divmod(edit.total_amount, len(shares))
-                shares = dict.fromkeys(shares, share)
-                shares[first] += remainder
+                shares = compute_equal_shares(
+                    edit.total_amount, list(shares.keys()), payer_member_id=edit.payer_id
+                )
             elif edit.split_type == SplitType.CUSTOM_RATIO:
                 # The form sends hundredths of a percent to avoid binary float rounding.
-                if min(shares.values()) <= 0 or sum(shares.values()) != 10_000:
-                    raise ValidationError("Tổng tỷ lệ phải bằng 100%.")
                 ratios = {k: Decimal(v) / 100 for k, v in shares.items()}
-                shares = {k: (edit.total_amount * v + 5000) // 10000 for k, v in shares.items()}
-                shares[first] += edit.total_amount - sum(shares.values())
+                shares = compute_custom_ratio_shares(
+                    edit.total_amount, shares, payer_member_id=edit.payer_id
+                )
             if min(shares.values()) <= 0 or sum(shares.values()) != edit.total_amount:
                 raise ValidationError("Tổng các phần chia dương phải bằng tổng tiền.")
             window = (
@@ -728,6 +893,7 @@ class ExpenseService:
             uow.expenses.enqueue(expense)
             if status == ExpenseStatus.CONFIRMED:
                 await self._post_ledger(uow, expense, now)
+                await self._on_expense_confirmed(uow, expense, now)
         await uow.flush()
         expense = await uow.expenses.get(expense_id)
         category = await uow.rooms.get_category(expense.category_id)
@@ -740,6 +906,7 @@ class ExpenseService:
         )
         reason_label = REASON_LABELS.get(rejection.reason_code, "") if rejection else ""
         review = ExpenseReview(
+            invoice_details=expense.invoice_details,
             content_revision=expense.content_revision,
             expense_id=expense_id,
             version=expense.version,
@@ -789,6 +956,7 @@ class ExpenseService:
                     names.get(s.member_id, "Thành viên"),
                     s.share_amount,
                     votes.get(s.member_id),
+                    members[s.member_id].telegram_user_id if s.member_id in members else None,
                 )
                 for s in expense.splits
             ),
@@ -819,27 +987,49 @@ class ExpenseService:
             if delta
         )
 
-    async def _resolve_due(self, uow, expense, default_action):
+    async def _resolve_due(self, uow, expense):
+        """Auto-confirm a PENDING expense whose review deadline has passed (UC06)."""
         deadline = expense.review_deadline
-        confirm = default_action.value == "CONFIRM"
-        status = ExpenseStatus.CONFIRMED if confirm else ExpenseStatus.CANCELLED
         old_version = expense.version
         if await uow.expenses.update_if_version(
             expense.id,
             old_version,
             expected_statuses=[ExpenseStatus.PENDING],
-            status=status,
+            status=ExpenseStatus.CONFIRMED,
             auto_resolved=True,
-            confirmed_at=deadline if confirm else None,
-            cancelled_at=None if confirm else deadline,
+            confirmed_at=deadline,
+            cancelled_at=None,
             review_deadline=None,
         ):
             for approval in expense.approvals:
                 if approval.expense_version == old_version:
                     approval.expense_version = old_version + 1
             uow.expenses.enqueue(expense)
-            if confirm:
-                await self._post_ledger(uow, expense, deadline)
+            uow.expenses.enqueue(expense, "auto_confirmed")
+            await self._post_ledger(uow, expense, deadline)
+            await self._on_expense_confirmed(uow, expense, deadline)
+
+    async def _on_expense_confirmed(self, uow: UnitOfWork, expense: Expense, now: datetime) -> None:
+        if getattr(expense, "invoice_details", None):
+            repo = UtilityRepository(uow._session)
+            for kind in (UtilityType.ELECTRICITY, UtilityType.WATER):
+                line = expense.invoice_details.get(kind.value.lower())
+                if line and line.get("current") is not None:
+                    await repo.advance_reading(
+                        expense.room_id, kind, line["current"], expense.billing_period
+                    )
+        if getattr(expense, "meter_curr_reading", None) is not None:
+            from app.services.bill_and_draft_service import on_utility_expense_confirmed
+
+            await on_utility_expense_confirmed(uow, expense)
+        if (
+            getattr(uow, "scheduler", None) is not None
+            or getattr(uow, "_session", None) is not None
+            or getattr(uow, "session", None) is not None
+        ):
+            await SchedulerService(self._uow_factory).sync_room_debt_timers(
+                uow, expense.room_id, now
+            )
 
     async def resolve_room(self, chat_id, *, user_id=None):
         """Recheck candidates under their row lock, committing before notifying Telegram."""
@@ -863,7 +1053,7 @@ class ExpenseService:
                     and expense.review_deadline
                     and expense.review_deadline <= now
                 ):
-                    await self._resolve_due(uow, expense, room.review_default_action)
+                    await self._resolve_due(uow, expense)
                     resolved.append((expense.id, users[expense.created_by_member_id]))
             await uow.commit()
             return resolved

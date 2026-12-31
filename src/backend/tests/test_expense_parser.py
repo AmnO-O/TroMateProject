@@ -95,8 +95,7 @@ def test_equal_split_remainder_rules_payer_and_alphabetical() -> None:
         MEMBER_AN: 33_333,
     }
 
-    # Case B (§2.5.3): Payer is NOT in split list -> first member sorted A-Z absorbs Total % N
-    # "Nguyễn Văn Nam" < "Trần Minh" alphabetically
+    # Case B (S12): Payer is NOT in split list -> first listed participant absorbs Total % N
     case_b = RawExtractionResult(
         raw_amount=100_001,  # type: ignore[arg-type]
         description="Mua đồ hộ",
@@ -107,8 +106,8 @@ def test_equal_split_remainder_rules_payer_and_alphabetical() -> None:
     res_b = parser.parse(case_b, sender_member_id=MEMBER_AN, room_members=ROOM_MEMBERS)
     shares_b = {s.member_id: s.share_amount for s in res_b.splits}
     assert shares_b == {
-        MEMBER_TAO: 50_000,
-        MEMBER_NAM: 50_001,
+        MEMBER_TAO: 50_001,
+        MEMBER_NAM: 50_000,
     }
 
 

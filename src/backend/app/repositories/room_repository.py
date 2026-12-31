@@ -17,8 +17,13 @@ class RoomRepository(BaseRepository):
     async def get_room(self, room_id: uuid.UUID) -> Room | None:
         return await self._session.get(Room, room_id)
 
-    async def get_room_by_chat_id(self, telegram_chat_id: int) -> Room | None:
+    async def get_room_by_chat_id(
+        self, telegram_chat_id: int, *, for_update: bool = False
+    ) -> Room | None:
         stmt = select(Room).where(Room.telegram_chat_id == telegram_chat_id)
+        if for_update:
+            # FOR NO KEY UPDATE: rows that reference the room can still be inserted.
+            stmt = stmt.with_for_update(key_share=True)
         return (await self._session.scalars(stmt)).one_or_none()
 
     async def add_room(self, room: Room) -> Room:

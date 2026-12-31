@@ -1,20 +1,104 @@
-# TroMate Backend — PA4 Release (v0.2.0)
+# TroMate Backend — Release v1.0.0 (PA5)
 
 FastAPI backend for the TroMate Telegram bot and Mini App, with PostgreSQL (Neon)
 persistence, `python-telegram-bot` / `aiogram` / `pyTelegramBotAPI` adapters, and
-working software for **UC01** (Log Shared Expense), **UC03b** (Interpret Expense
-Details & Split), **UC05** (Confirm, Reject or Edit Pending Expense), and live
-ledger balances (`SCRUM-122`–`SCRUM-126`, `SCRUM-136`). See [Database](#database).
+working software for the 11 PA5 use cases: **UC01**, **UC03a**, **UC03b** and
+**UC04**–**UC11** ([scope matrix](../../docs/requirements/pa5-scope-matrix.md)).
+The features and known limitations are listed in the [root README](../../README.md#key-features).
+
+## PA5 · UC03a receipt and invoice photos
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Set `GEMINI_API_KEY`
+to read photos with Gemini. Without it, or when Gemini fails, the local PaddleOCR
+fallback is tried.
+
+**Receipt (UC01-AF01).** In the room's group, send a photo with the caption `/new`,
+optionally followed by what it was for and who shared it, for example
+`/new Đi chợ chia tao với Nam` or `/new Nam, Lan và tôi`. The bot replies to the
+photo with the merchant, date, items, total and proposed split. Nothing is shared
+until the sender presses **Đúng, chia sẻ**. **Sửa trong Mini App** opens the photo
+beside editable values and marks the ones the member entered. The total comes from
+the receipt, the people and the split come from the caption. A receipt expense
+always needs manual approval and then follows UC05.
+
+| Photo | Response | Scan used |
+|---|---|---|
+| Readable | Draft for review | Yes |
+| Total missing (AF02) | Uses the amount in the caption, otherwise asks for it. Reply to that message, for example `240k` | Yes, the reply is free |
+| Unknown person in the caption | Asks for a corrected caption by reply | Yes, the reply is free |
+| Unreadable (AF01) | Says what must be visible and asks for a clearer photo | No |
+| Not a receipt (AF04), or a meter | Says so, records nothing | No, a readable meter counts |
+| Free room out of scans (UC01-AF02) | Shows the reset date and the text command | No |
+
+A room is paused for an hour after five photos that could not be used. The reading
+is kept in `attachments.scan_details`, so replies still work after a restart.
+
+**Landlord invoice.** In **Ghi hóa đơn chủ trọ**, choose the month and a photo, then
+**Đọc số liệu từ ảnh**. The form is filled for the Room Rep to check. Values that
+could not be read stay empty.
+
+Tests: `uv run --extra all pytest tests/test_uc03a_photo.py tests/db/test_uc03a_photo.py`
+and, with Node.js, Playwright and Chrome, `node --test tests/uc03a_photo_browser.cjs`.
+
+## PA5 · UC04-AF01 landlord invoices
+
+Run `uv run alembic upgrade head` and use the aiogram adapter. Open the room
+dashboard as Room Rep and select **Ghi hóa đơn chủ trọ**. Review the amounts,
+correct them, choose participants and preview the split before sharing.
+The bot queues a UC05 card. Only unanimous approval changes the ledger.
+
+The UC03a reader can populate the form through `window.invoiceDraft` before
+load or a `tromate:invoice` CustomEvent with the following JSON as its detail.
+Photo upload and scan accounting are described under UC03a above, standalone
+meter history belongs to the meter flow. The form also supports manual entry.
+
+```json
+{
+  "period": "2026-10",
+  "rent": 4000000,
+  "electricity": {"previous": 1250, "current": 1380, "unit_price": 5000},
+  "water": {"amount": 270000},
+  "surcharges": {"Phí dịch vụ": 200000},
+  "printed_total": 5120000
+}
+```
+
+Send `POST /api/miniapp/invoice` with `X-Telegram-Init-Data`. An empty body
+returns room members and saved tariffs. A JSON body returns a preview.
+Resubmit the reviewed values with its token in `X-Invoice-Review` to share.
+The API recalculates before saving. A mismatch with the printed total blocks
+sharing. A meter discrepancy shows a warning and retains the invoice amount.
+Explicit tariffs are saved at share time. To save a price independently
+without sharing a bill, use **Lưu riêng đơn giá** or send
+`PUT /api/miniapp/invoice/tariff` with `{"utility":"water","price":15000}`.
+Invoices use the same room tariffs and billing periods as standalone meter bills.
+A live invoice blocks separate billing of its included utilities for that month,
+and vice versa. Cancellation releases the period. Only active members can be
+selected. When an amount is present but readings are incomplete, the amount
+is kept without a meter comparison. Confirmation advances each supplied
+current reading unless a newer period has already been recorded.
+
+Omit `participants` for all members or supply member UUIDs. Changing selection
+resets the form to `EQUAL`. For `CUSTOM_AMOUNT` or `CUSTOM_RATIO`, supply
+`shares` keyed by participant UUID in whole VND or hundredths of one percent.
+Include at least one reviewer other than the payer.
+
+Run `uv run pytest tests/test_uc04_invoice.py tests/db/test_uc04_invoice.py`
+with a disposable `TEST_DATABASE_URL` for database tests. With Node.js, Playwright
+and Chrome installed, run `node --test tests/uc04_invoice_browser.cjs` to verify
+that rechecking the dashboard during initialization preserves utility amounts.
 
 ## What is included
 
-- FastAPI app (`v0.2.0`) with `/health`, `/webhook/telegram`, `/miniapp`, and a
-  protected Mini App API (`/api/miniapp/session`, `/balance`, `/expenses`, `/expense`).
+- FastAPI app (`v1.0.0`) with `/health`, `/webhook/telegram`, `/miniapp`, `/operator` and a
+  protected Mini App API (see [API](#api)).
+- Settlement with VietQR (UC08, UC09), a background scheduler for automatic confirmation and
+  reminders (UC06, UC10), receipt, invoice and meter photo reading (UC03a, UC04).
 - Official `initData` validation (HMAC-SHA256, `WebAppData`, `auth_date`
   freshness, duplicate-key rejection, `signature` included in the HMAC).
 - Bot adapters selected by `BOT_LIBRARY` (`aiogram` is the default and required
-  for PA4 UC01/UC05 flows; `ptb` and `telebot` remain for `/start`, `/balance`, `/app`, `/help`):
-  - `/start`, `/balance`, `/app`, `/help` (Vietnamese help text in `common.py`)
+  for the expense flows; `ptb` and `telebot` remain for `/start`, `/balance`, `/app`, `/help`):
+  - `/start`, `/balance`, `/debts`, `/window`, `/app`, `/help` (Vietnamese help text in `common.py`)
   - `/new [text]` (`AiogramEngine` — UC01 v3.0 draft summary `[✓ Chia sẻ]` / `[✎ Chỉnh sửa]` / `[✕ Hủy]` / `[🔕 Tắt tự động xác nhận]`)
   - live `/balance` from the ledger with an inline “🔄 Làm mới” refresh, and UC05 confirmation cards (`[✓ Đồng ý]`, `[✕ Từ chối]`, `[✎ Chỉnh sửa]`, `[Hủy khoản chi]`, `[Thêm lý do]`)
   - private-chat `web_app` button and group direct-link button
@@ -34,6 +118,8 @@ From `src/backend`:
 uv sync --all-extras
 cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 # Fill DATABASE_URL (Neon/PostgreSQL), TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, PUBLIC_BASE_URL
+# Replace OPERATOR_JWT_SECRET; the app does not start with the example value:
+uv run python -c "import secrets; print(secrets.token_hex(32))"
 # Keep BOT_LIBRARY=aiogram for UC01 & UC05; GEMINI_API_KEY may be left blank to test fallback mode
 uv run alembic upgrade head
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -93,6 +179,7 @@ Fill in:
 | `TELEGRAM_WEBHOOK_SECRET` | 16–256 characters from `A-Za-z0-9_-` |
 | `AUTO_SET_WEBHOOK` | `true` to register the webhook on startup |
 | `MINIAPP_INITDATA_MAX_AGE_SECONDS` | Accepted `initData` age; default 3600 |
+| `OPERATOR_JWT_SECRET` | Secret of at least 32 characters for the operator console. The example value is rejected on startup |
 | `DATABASE_URL` | Neon connection string (see [Database](#database)) |
 | `GEMINI_API_KEY` | Google Gemini key for the AI Extraction Adapter; empty = VND parser fallback |
 
@@ -117,6 +204,9 @@ minutes:
 | `DISPUTE_REMINDER_INTERVAL_MINUTES` | BR04, UC05-AF02 | 4320 (3 days) | 10 |
 | `DEADLINE_REMINDER_BEFORE_MINUTES` | BR03, UC06-AF05 | 1440 (24 h) | 5 |
 | `DEADLINE_REMINDER_MIN_WINDOW_MINUTES` | BR03, UC06-AF05 | 1440 (1 day) | 5 |
+| `DEBT_REMINDER_FIRST_MINUTES` | UC10 | 1440 (24 h) | unset |
+| `DEBT_REMINDER_SECOND_MINUTES` | UC10 | 2880 (48 h) | unset |
+| `PAYMENT_CONFIRM_REMINDER_MINUTES` | UC08-AF04 | 1440 (24 h) | unset |
 
 The active values are logged at startup. With `APP_ENV=production`, settings fail to load
 (and the app does not start) if any duration differs from its production value. Each
@@ -194,7 +284,7 @@ use a cache-busting query string (for example `?v=2`) when iterating.
 {
   "status": "ok",
   "library": "aiogram",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "bot_username": "tromate_dev_bot",
   "webhook_path": "/webhook/telegram"
 }
@@ -218,8 +308,8 @@ Returns the validated user and launch context. Errors include a stable code:
 Requires the raw `initData` in the `X-Telegram-Init-Data` header. Returns the
 live net balance of every room member, summed from `ledger_entries` (only
 CONFIRMED expenses and settlements are posted there), plus the suggested
-transfers from `app/services/debt_engine.py` (greedy minimum cash flow, at most
-`n - 1` transfers). `+` means the room owes the member, `-` means they owe.
+transfers from `app/services/debt_engine.py` (the minimum number of transfers for up to
+15 members with a balance, greedy matching above that). `+` means the room owes the member, `-` means they owe.
 
 The room is taken from `initData.chat` or, for direct links, from
 `start_param`: `room_<chat_id>` (sent by `/balance` and `/app` in a group) or an
@@ -254,6 +344,19 @@ requiring `BOT_LIBRARY=aiogram` (`503` otherwise).
 Production should exchange `initData` for a short-lived session token instead
 of re-validating it on every request.
 
+### Other Mini App routes
+
+All use the same `X-Telegram-Init-Data` header, under `/api/miniapp`. With the app running,
+`/docs` lists every route and its parameters.
+
+| Area | Routes |
+|---|---|
+| Drafts and receipts (UC01, UC03a) | `/expenses/create`, `/expenses/receipt-scan`, `/drafts/{id}`, `/drafts/{id}/share` |
+| Bills and meters (UC04) | `/invoice`, `/invoice/tariff`, `/utility-settings`, `/bills/meter-scan`, `/bills/invoice-scan`, `/bills/commit` |
+| Settlement (UC08, UC09) | `/settlement-plan`, `/payments`, `/payments/{id}/…`, `/banks`, `/bank-accounts` |
+| History and images (UC11) | `/ledger`, `/images/{id}` |
+| Room settings (outside the PA5 scope) | `/rooms`, `/categories`, `/window-vote/…`, `/window-change-request`, `/room/…` |
+
 ### `POST /webhook/telegram`
 
 Requires `X-Telegram-Bot-Api-Secret-Token`. The route acknowledges quickly;
@@ -267,11 +370,84 @@ uv run --extra all pytest
 uv run ruff check .
 ```
 
+Install Chromium once before running the Mini App browser regression tests:
+
+```bash
+uv run playwright install chromium
+uv run pytest tests/test_uc05_browser.py
+```
+
+These tests run the shipped HTML in Chromium with mocked Telegram and API responses.
+PostgreSQL tests separately verify service permissions and persistence.
+
 `aiogram` is an optional extra required for the UC01 bot tests (`tests/test_uc01_new_command.py`);
 running `uv run pytest` without `--extra all` (or `--extra aiogram`) skips them.
-The tests use a fake bot engine, so they do not need a real Telegram token or
-network access. Database integration tests (`tests/db/`) are skipped unless
-`TEST_DATABASE_URL` is set; see [Database tests](#database-tests).
+Unit tests do not need a real Telegram token, `.env` or network access:
+`tests/conftest.py` ignores `.env` and rejects network connections in unit tests.
+Database integration tests (`tests/db/`) read `TEST_DATABASE_URL` from the process
+environment or `src/backend/.env`, with process environment taking precedence.
+They skip unless `--run-db-tests` explicitly permits resetting the disposable database;
+see [Database tests](#database-tests).
+
+### Unit tests with coverage
+
+Each main component has a named unit-testing agent (SCRUM-155). One command runs them all and
+measures statement, method and branch coverage:
+
+```bash
+uv run --all-extras --group system python -m tests.unit
+```
+
+It needs no PostgreSQL, Telegram, Gemini or browser. The command fails if a test fails or statement
+coverage is below 80%.
+
+| Output in `unit-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, coverage, agent-to-component mapping, result of every test |
+| `pytest.txt` | Test log |
+| `coverage.txt`, `coverage.xml`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/unit-tests/`.
+- `--agent NAME` runs one agent, for example `--agent settlement`; `--output DIR` writes somewhere
+  else. Such a partial run reports its own, lower coverage.
+- `tests/unit/agents.py` maps each agent to its modules and test files.
+  `tests/test_unit_agents.py` fails if a new module or test file has no agent.
+
+### System tests
+
+The system tests (SCRUM-156) use the running application the way roommates do: Telegram updates
+go to its webhook, the Mini App opens in Chromium, and coverage.py measures the application
+process. They are not part of the default `pytest` run. Install Chromium once, then run them with
+one command, which takes about ten minutes:
+
+```bash
+uv run --all-extras --group system playwright install --with-deps chromium-headless-shell
+uv run --all-extras --group system python -m tests.system
+```
+
+They need the PostgreSQL server programs (`initdb` and `postgres`) to start a private temporary
+database. To use another server, set `SYSTEM_TEST_DATABASE_URL` to an **empty** database.
+
+| Output in `system-test-results/` | Content |
+|---|---|
+| `report.md` | Targets, code and functional coverage, scenario-to-feature mapping, known defects |
+| `scenarios.json`, `pytest.txt` | Result of every scenario |
+| `screenshots/` | Final Mini App pages and chat transcript of each scenario |
+| `coverage.txt`, `coverage.xml`, `coverage.png`, `coverage-html/` | Statement and branch coverage exports |
+
+- The results saved for the PA5 report are in `pa/PA5-Group06/system-tests/`.
+- Local stand-ins replace the Telegram Bot API and Gemini. The app under test ignores `.env` and its
+  other outgoing HTTP requests are blocked, so no real account, token or database is touched.
+- `test_deferred_*.py` cover UC12–UC15 code that ships although it is outside the PA5 release.
+  The report gives the coverage with and without them.
+- `--output DIR` writes somewhere else. Pytest options work too, for example `-k uc08`; such a
+  partial run reports its own, lower coverage.
+- `tests/system/features.py` lists the release features. `@scenario(...)` links a test to its
+  scenario ID, features and PA4 test cases.
+- A scenario marked `@known_defect` counts as failed: its `with specified():` block is not met yet.
+  When the defect is fixed the run fails until the marker is removed.
+- Install an emoji font (for example `fonts-noto-color-emoji`) if emojis appear as boxes in the
+  screenshots.
 
 Generate signed test data for manual API checks:
 
@@ -326,7 +502,7 @@ app/
 │   ├── unit_of_work.py     # one AsyncSession per use case, commit once
 │   └── models/             # one *_model.py per table
 ├── core/                   # config, initData validator, logging
-└── web/miniapp.html        # diagnostic Mini App
+└── web/                    # miniapp.html (Mini App) and operator.html (operator console)
 alembic/                    # migrations (alembic/versions/*.py)
 ```
 
@@ -340,9 +516,28 @@ alembic/                    # migrations (alembic/versions/*.py)
 
 - **Trigger (`/new [text]`):** Because Telegram Group Privacy Mode is enabled by default and to avoid unnecessary Gemini calls on casual chatter, `AiogramEngine` triggers UC01 on `/new <natural Vietnamese text>` in group chats.
 - **Extraction (`AIExtractionAdapter`):** Uses Google Gemini (`gemini-3.5-flash-lite`) when `GEMINI_API_KEY` is configured and falls back automatically to `vnd_parser.py` when the key is missing, rate-limited, or unreachable.
-- **Parsing (`ExpenseParser`):** Accepts `RawExtractionResult` directly, normalizes Vietnamese currency slang (`k`, `nghìn`, `lít`, `tr`, `củ rưỡi`, `150.000đ`), validates `share_amount > 0` (BR05), and applies the deterministic remainder rule (§2.5.3: remainder `Total % N` goes to the payer if participating, otherwise the first participant sorted by `display_name` A–Z).
+- **Parsing (`ExpenseParser`):** Accepts `RawExtractionResult` directly, normalizes Vietnamese currency slang (`k`, `nghìn`, `lít`, `tr`, `củ rưỡi`, `150.000đ`), validates `share_amount > 0` (BR05), and applies the deterministic remainder rule (§2.5.3: remainder `Total % N` goes to the payer if participating, otherwise to the first listed participant).
 - **Persistence (`ExpenseService`):** Resolves `Room` + sender membership in RAM (via eager-loaded `room.members`) and writes the `PENDING` expense + `ExpenseSplit` rows in **one `UnitOfWork`**. `Rent` and `Utilities` expenses set `review_deadline = None` for manual unanimous approval (BR02).
 - **Startup DB Warmup:** `main.py` runs `warmup_engine()` (`SELECT 1`) on startup outside `test` env to avoid first-request Neon TLS cold-pool latency.
+
+### UC10 debt reminders (SCRUM-151)
+
+`SchedulerService` sweeps every `SCHEDULER_POLL_INTERVAL_SECONDS` (default 15) while the app runs.
+
+- **Timing:** `room_members.debt_since` records when a member's balance became negative. The member
+  is reminded once after 24 h and once after 48 h of continuous debt, then not again until the debt
+  is cleared and a new one starts. The timer belongs to the member, not to one transfer, because the
+  settlement plan is recalculated from the balances. If the app was down past 48 h, one reminder is
+  sent instead of two in a row.
+- **Skipped:** settled debts, payments reported as paid (`PAID` or `UNDER_REVIEW`) and members who
+  left. This is rechecked just before each reminder.
+- **No duplicates:** the sweep locks the member's row and commits `debt_reminder_stage` before it
+  sends, so overlapping workers and restarts cannot repeat a reminder. If the notifier raises, the
+  stage is restored and the next sweep retries. `TelegramSchedulerNotifier` logs a failed group
+  message instead of raising, so that reminder is not retried. A crash between the commit and the
+  send also loses the reminder rather than sending it twice.
+- **Testing:** pass the time to `SchedulerService.tick(now=...)`, or shorten the two
+  `DEBT_REMINDER_*_MINUTES` settings.
 
 ## Database
 
@@ -443,10 +638,20 @@ needs manual approval (photo, meter and rent expenses, BR02).
 `tests/db/` runs the migrations and exercises the repositories against a real
 PostgreSQL. Point `TEST_DATABASE_URL` at a **disposable** database: each run drops
 and recreates its `public` schema. A Neon branch or a local PostgreSQL works; the
-suite refuses to run if it points at `DATABASE_URL`.
+suite refuses to run if it points at `DATABASE_URL`, including Neon pooler/direct
+and loopback aliases. DB tests skip unless `--run-db-tests` explicitly permits
+schema deletion for that run; hostname normalization cannot detect every alias.
+
+Put `TEST_DATABASE_URL` in `src/backend/.env`, then run from `src/backend`:
 
 ```bash
-TEST_DATABASE_URL=postgresql://<user>:<password>@<host>/<test_db> uv run pytest tests/db
+uv run pytest tests/db --run-db-tests
+```
+
+Alternatively, provide it in the process environment (which overrides `.env`):
+
+```bash
+TEST_DATABASE_URL=postgresql://<user>:<password>@<host>/<test_db> uv run pytest tests/db --run-db-tests
 ```
 
 ## Telegram limits to remember
@@ -467,8 +672,8 @@ See the full evaluation report:
 
 | Symptom | Check |
 |---|---|
-| `ValidationError` on startup | `.env` copied and all required values set |
-| `getMe` fails | Token is correct and not revoked |
+| `ValidationError` on startup | `.env` copied and all required values set, including a new `OPERATOR_JWT_SECRET` |
+| `getMe` fails, or `TelegramUnauthorizedError` on startup | Token is correct and not revoked |
 | Webhook 403 from Telegram | `TELEGRAM_WEBHOOK_SECRET` matches the value passed to `setWebhook` |
 | Mini App shows “Telegram context missing” | Open from the inline button/direct link, not a browser tab |
 | Group Mini App link opens the bot chat | Configure BotFather Main Mini App with the current tunnel URL |
