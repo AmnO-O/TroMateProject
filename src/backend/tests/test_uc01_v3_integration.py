@@ -110,7 +110,8 @@ async def test_e2e_new_command_rejects_other_payer_uc03b_af06(
     assert len(engine._drafts) == 0
     assert len(expense_repo.saved) == 0
     assert len(captured) == 1
-    assert "BR01" in captured[0]
+    assert "Chỉ người trực tiếp trả tiền" in captured[0]
+    assert "BR01" not in captured[0]
 
 
 async def test_e2e_new_command_accepts_self_named_payer_and_shares(settings: Settings) -> None:
@@ -268,7 +269,8 @@ async def test_e2e_draft_edit_rejects_other_payer_and_preserves_original_draft(
                 context={"bot": engine.bot},
             ),
         )
-        assert "BR01" in answers[-1]
+        assert "Chỉ người trực tiếp trả tiền" in answers[-1]
+        assert "BR01" not in answers[-1]
         assert draft_id in engine._drafts
 
         # Share original draft -> still works with original 120k

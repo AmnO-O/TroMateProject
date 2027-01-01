@@ -219,7 +219,10 @@ def test_landlord_invoice(system, ui):
     page.fill("[name=printed_total]", "5000000")
     page.click("text=Xem lại hóa đơn")
     result = page.locator("#bill-result")
-    expect(result).to_contain_text("lệch 150000 đ so với hóa đơn")
+    expect(result).to_contain_text("5.150.000đ, cao hơn tổng in trên hóa đơn 150.000đ")
+    # The gap is the headline and the printed total is marked as the field to check.
+    expect(result.locator("strong")).to_have_text("Chưa khớp: lệch 150.000đ")
+    expect(page.locator("[name=printed_total]")).to_have_class("is-wrong")
     expect(page.locator("#bill-share")).to_be_hidden()
 
     page.fill("[name=printed_total]", "5150000")

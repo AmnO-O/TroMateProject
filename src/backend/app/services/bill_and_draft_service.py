@@ -250,6 +250,7 @@ class LedgerItemInfo:
     created_at: datetime
     confirmed_at: datetime | None
     version: int = 1
+    viewer_must_vote: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -881,7 +882,7 @@ class BillAndDraftService:
             room, actor = await self._load_room_and_member(uow, chat_id, telegram_user_id)
             if payer_member_id is not None and payer_member_id != actor.id:
                 raise ValidationError(
-                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi (BR01).",
+                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi.",
                     code="BR01_PAYER_MUST_BE_CREATOR",
                 )
             if receipt_attachment_id is not None:
@@ -1039,7 +1040,7 @@ class BillAndDraftService:
             )
             if payer_member_id is not None and payer_member_id != actor.id:
                 raise ValidationError(
-                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi (BR01).",
+                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi.",
                     code="BR01_PAYER_MUST_BE_CREATOR",
                 )
 
@@ -1833,6 +1834,10 @@ class BillAndDraftService:
                 created_at=exp.created_at,
                 confirmed_at=exp.confirmed_at,
                 version=exp.version,
+                viewer_must_vote=exp.status == ExpenseStatus.PENDING
+                and viewer.id != exp.created_by_member_id
+                and viewer.id in {exp.payer_member_id, *(sp.member_id for sp in exp.splits)}
+                and all(a.member_id != viewer.id for a in exp.approvals),
             )
             for exp in expenses
         )

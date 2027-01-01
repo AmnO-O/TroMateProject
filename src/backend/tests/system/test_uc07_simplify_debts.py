@@ -27,13 +27,19 @@ def test_settlement_plan(system, ui):
         reply = minh.ask(command).text
         assert "Minh → Lan: 200,000đ" in reply and "An → Huy: 100,000đ" in reply
 
+    room["An"].log("Mua trà 50k cho Lan")
+    lan = ui.open(room["Lan"])
+    expect(lan.locator("#todo-card")).to_contain_text("1 khoản chi cần bạn duyệt")
     page = ui.open(minh)
-    page.click("[data-tab=balance]")
+    expect(page.locator("#todo-card")).not_to_contain_text("cần bạn duyệt")
+    # The home tab says what Minh has to do, and leads there. An's expense waits for Lan only.
+    page.locator("#todo-card").get_by_role("button", name="Bạn cần trả Lan 200.000đ").click()
     expect(page.locator("#hero-amount")).to_contain_text("200.000đ")
     expect(page.locator("#stat-pay")).to_have_text("200.000đ")
     own = page.locator(".transfer-row").filter(has_text="Bạn chuyển")
     expect(own).to_contain_text("Minh → Lan")
     expect(own).to_contain_text("200.000đ")
+    expect(own).to_have_class("transfer-row mine")
 
 
 @scenario("UC07-S02", "boundary", "R5.2")

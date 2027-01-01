@@ -68,7 +68,7 @@ def render_draft_summary_html(summary: DraftSummaryDTO) -> str:
     elif summary.manual_reason == "NO_ROOM_WINDOW" or summary.room_window_minutes is None:
         lines.append(
             "\n🔒 Tự động xác nhận: <b>Duyệt thủ công</b> — "
-            "Phòng chưa có window auto-confirm (BR03)"
+            "Phòng chưa có window auto-confirm"
         )
     elif summary.manual_reason == "CREATOR_DISABLED":
         window_label = format_review_window(summary.room_window_minutes)
@@ -77,12 +77,12 @@ def render_draft_summary_html(summary: DraftSummaryDTO) -> str:
         )
     elif summary.manual_reason == "MANUAL_CATEGORY":
         lines.append(
-            "\n🔒 Tự động xác nhận: <b>Duyệt thủ công (BR02)</b> — "
+            "\n🔒 Tự động xác nhận: <b>Duyệt thủ công</b> — "
             "Danh mục này luôn cần duyệt thủ công"
         )
     else:
         lines.append(
-            "\n🔒 Tự động xác nhận: <b>Duyệt thủ công (BR02)</b> — "
+            "\n🔒 Tự động xác nhận: <b>Duyệt thủ công</b> — "
             "Khoản chi không phải text cần duyệt thủ công"
         )
 
@@ -130,7 +130,7 @@ def render_receipt_draft_html(draft: ExpenseSummary, scans_remaining: int | None
         "<b>Chi tiết chia tiền:</b>",
     ]
     lines.extend(f"• {escape(s.display_name)}: {s.share_amount:,}đ" for s in draft.splits)
-    lines.append("\n🔒 Khoản chi từ ảnh luôn cần duyệt thủ công (BR02)")
+    lines.append("\n🔒 Khoản chi từ ảnh luôn cần duyệt thủ công")
     if receipt.get("document_type") == "LANDLORD_INVOICE":
         lines.append(
             "ℹ️ Nếu đây là hóa đơn tiền trọ, trưởng phòng nên dùng "
@@ -193,7 +193,7 @@ def render_confirmation_card_html(card: ConfirmationCardDTO) -> str:
 
     status_label = _STATUS_LABELS.get(card.status, card.status)
     status_line = (
-        f"📌 Trạng thái: <b>{escape(status_label)} (Duyệt thủ công — BR02)</b>"
+        f"📌 Trạng thái: <b>{escape(status_label)} (Duyệt thủ công)</b>"
         if card.review_deadline is None and card.status == "PENDING"
         else f"📌 Trạng thái: <b>{escape(status_label)}</b>"
     )

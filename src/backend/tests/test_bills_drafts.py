@@ -1173,8 +1173,10 @@ def test_ledger_payload_exposes_expense_version() -> None:
                 created_at=now,
                 confirmed_at=None,
                 version=3,
+                viewer_must_vote=True,
             ),
         ),
     )
     payload = _ledger_payload(result)
+    assert payload["expenses"][0]["needs_my_vote"] is True
     assert payload["expenses"][0]["version"] == 3
