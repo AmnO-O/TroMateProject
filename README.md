@@ -15,7 +15,7 @@ Practical assignments for **Elements of Software Engineering** (24A01) — Advan
 
 - **GitHub Repository:** [AmnO-O/TroMateProject](https://github.com/AmnO-O/TroMateProject)
 - **Latest Release:** [v1.0.0 (PA5 Final Release)](https://github.com/AmnO-O/TroMateProject/releases/tag/v1.0.0)
-- **PA5 Demo Video:** [Google Drive](https://drive.google.com/file/d/177tzqX4J1cU7gXayN2yQju_0Jrti6jAP/view)
+- **PA5 Demo Video:** [Google Drive](https://drive.google.com/file/d/15Ns89ygR_XOzBuOGnQfcj8dF90uayRSD/view?usp=sharing)
 - **Jira Board:** [APCS CS300 Jira](https://apcs24-cs300.atlassian.net/jira)
 - **User Survey Form:** [Google Forms Survey](https://docs.google.com/forms/d/e/1FAIpQLScM5yP4aliMYLqN7aDY88b7SqNZ4aVUaF5TYSiHEhPrL0CenA/viewform)
 - **Quickstart Guide:** [Setup & Getting Started](#quickstart)
