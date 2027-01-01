@@ -882,7 +882,7 @@ class BillAndDraftService:
             room, actor = await self._load_room_and_member(uow, chat_id, telegram_user_id)
             if payer_member_id is not None and payer_member_id != actor.id:
                 raise ValidationError(
-                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi (BR01).",
+                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi.",
                     code="BR01_PAYER_MUST_BE_CREATOR",
                 )
             if receipt_attachment_id is not None:
@@ -1040,7 +1040,7 @@ class BillAndDraftService:
             )
             if payer_member_id is not None and payer_member_id != actor.id:
                 raise ValidationError(
-                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi (BR01).",
+                    "Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi.",
                     code="BR01_PAYER_MUST_BE_CREATOR",
                 )
 

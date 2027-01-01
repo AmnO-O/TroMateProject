@@ -68,7 +68,7 @@ def render_draft_summary_html(summary: DraftSummaryDTO) -> str:
     elif summary.manual_reason == "NO_ROOM_WINDOW" or summary.room_window_minutes is None:
         lines.append(
             "\n🔒 Tự động xác nhận: <b>Duyệt thủ công</b> — "
-            "Phòng chưa có window auto-confirm (BR03)"
+            "Phòng chưa có window auto-confirm"
         )
     elif summary.manual_reason == "CREATOR_DISABLED":
         window_label = format_review_window(summary.room_window_minutes)

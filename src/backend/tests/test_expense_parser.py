@@ -115,7 +115,7 @@ async def test_reject_other_member_as_payer_uc03b_af06() -> None:
     parser = ExpenseParser()
     extractor = AIExtractionAdapter(api_key="")
 
-    with pytest.raises(ValidationError, match="BR01") as exc_member:
+    with pytest.raises(ValidationError, match="Chỉ người trực tiếp trả tiền") as exc_member:
         parser.parse(
             RawExtractionResult(
                 raw_amount="90k",
@@ -127,7 +127,7 @@ async def test_reject_other_member_as_payer_uc03b_af06() -> None:
         )
     assert "Nguyễn Văn Nam" in str(exc_member.value)
 
-    with pytest.raises(ValidationError, match="BR01") as exc_unregistered:
+    with pytest.raises(ValidationError, match="Chỉ người trực tiếp trả tiền") as exc_unregistered:
         parser.parse(
             RawExtractionResult(
                 raw_amount="200k",
@@ -141,13 +141,13 @@ async def test_reject_other_member_as_payer_uc03b_af06() -> None:
 
     extracted_vn = await extractor.extract("Nam trả 90k tiền phở")
     assert extracted_vn is not None
-    with pytest.raises(ValidationError, match="BR01") as exc_e2e_vn:
+    with pytest.raises(ValidationError, match="Chỉ người trực tiếp trả tiền") as exc_e2e_vn:
         parser.parse(extracted_vn, sender_member_id=MEMBER_TAO, room_members=ROOM_MEMBERS)
     assert "Nguyễn Văn Nam" in str(exc_e2e_vn.value)
 
     extracted_en = await extractor.extract("Lan paid 200k for dinner")
     assert extracted_en is not None
-    with pytest.raises(ValidationError, match="BR01") as exc_e2e_en:
+    with pytest.raises(ValidationError, match="Chỉ người trực tiếp trả tiền") as exc_e2e_en:
         parser.parse(extracted_en, sender_member_id=MEMBER_TAO, room_members=ROOM_MEMBERS)
     assert "Lan" in str(exc_e2e_en.value)
 

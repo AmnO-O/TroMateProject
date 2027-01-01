@@ -251,7 +251,7 @@ class ExpenseParser:
             return sender_member_id
         named = display_names.get(matched_id, raw_hint) if matched_id else raw_hint
         raise ValidationError(
-            f"Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi (BR01). "
+            f"Chỉ người trực tiếp trả tiền mới có thể ghi nhận khoản chi. "
             f"Vui lòng nhờ {named} tự nhập khoản chi này.",
             code="BR01_PAYER_MUST_BE_CREATOR",
         )

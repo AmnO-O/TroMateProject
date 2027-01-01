@@ -85,7 +85,8 @@ def test_room_without_window(system):
 
     room = system.room(window=None)
     draft = room["Lan"].ask("/new Mua đồ chợ 60k cho cả phòng")
-    assert "Phòng chưa có window auto-confirm (BR03)" in draft.text
+    assert "Phòng chưa có window auto-confirm" in draft.text
+    assert "BR0" not in draft.text
     assert not any("Tắt tự động" in label for label in draft.buttons)
     expense = room["Lan"].share(draft)
     assert expense.row["review_deadline"] is None
